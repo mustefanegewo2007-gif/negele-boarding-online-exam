@@ -1,0 +1,3418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Examination System (MOE Style)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      color: #1c1e21;
+      min-height: 100vh;
+      background-color: #0f172a;
+      background-image:
+        linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.72)),
+        url('school-bg.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      background-repeat: no-repeat;
+    }
+    .navbar {
+      background: rgba(26, 54, 93, 0.94);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .navbar h1 { margin: 0; font-size: 18px; }
+    .container {
+      max-width: 1180px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+    }
+    .exam-locked {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
+    .exam-screen-blur {
+      filter: blur(10px);
+      transition: filter 0.15s ease;
+    }
+    .btn {
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      background: #2563eb;
+      color: #fff;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+    }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-flag {
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #f59e0b;
+    }
+    .btn-flag.flagged {
+      background: #f59e0b;
+      color: #fff;
+      border-color: #d97706;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 6px 0 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .options-column {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .option-label {
+      display: flex;
+      align-items: left;
+      justify-content: flex-start;
+      text-align: left;
+      width: 100%;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 0;
+      border: 1px solid green;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+      background: wheat;
+    }
+    .option-label input[type="radio"] {
+      width: auto;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .option-label:hover { background: green; border-color: red; }
+    .option-selected {
+      background: blueviolet;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+    .admin-options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+    }
+    .timer-box {
+      font-size: 20px;
+      font-weight: bold;
+      padding: 8px 16px;
+      border-radius: 6px;
+      background: greenyellow;
+      border: 1px solid green;
+    }
+    .timer-danger {
+      background: #fefcf248;
+      color: #dc2626;
+      border-color: #fca5a5;
+    }
+    .q-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .q-num {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .q-num.answered { background: #16a34a; color: orchid; border-color: #16a34a; }
+    .q-num.flagged {
+      background: red;
+      color: red;
+      border: 2px solid #f59e0b;
+    }
+    .q-num.answered.flagged {
+      background: #15803d;
+      color: #fff;
+      border: 2px solid #f59e0b;
+      box-shadow: inset 0 0 0 1px #fef3c7;
+    }
+    .q-num.active { outline: 2px solid #2563eb; outline-offset: 2px; }
+    table { width: 100%; border-collapse: collapse; margin-left: 12px; background: wheat; }
+    th, td { border: 1px solid brown; padding: 10px; text-align: left; font-size: 14px; }
+    th { background: yellow; }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fee2e2; color: #991b1b; }
+    .badge-flag { background: #fef3c7; color: #92400e; }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .alert-err {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .alert-ok {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      color: #166534;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    /* MOE-style student examination catalogue */
+    .student-exam-toolbar { display:flex; gap:12px; flex-wrap:wrap; align-items:end; margin-top:16px; }
+    .student-exam-toolbar > div { flex:1 1 220px; min-width:180px; }
+    .student-exam-toolbar label { display:block; font-size:13px; font-weight:700; color:#334155; }
+    .student-exam-toolbar input, .student-exam-toolbar select { margin:6px 0 0; }
+    .student-exam-table-wrap { overflow-x:auto; border:1px solid #dbe3ee; border-radius:9px; margin-top:14px; background:#fff; }
+    .student-exam-table { min-width:760px; margin:0; }
+    .student-exam-table th { background:#eaf1f8; color:#17365d; white-space:nowrap; }
+    .student-exam-table td { vertical-align:middle; }
+    .student-exam-title { font-weight:700; color:#17365d; }
+    .student-exam-meta { color:#64748b; font-size:12px; margin-top:3px; }
+    .student-exam-open { white-space:nowrap; min-width:112px; }
+    .student-exam-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; margin-top:14px; }
+    .student-exam-stat { background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:12px; }
+    .student-exam-stat strong { display:block; font-size:22px; color:#17365d; }
+    .student-exam-stat span { font-size:12px; color:#64748b; }
+    @media(max-width:600px) { .student-exam-table th,.student-exam-table td { padding:8px; font-size:12px; } }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h1>AT NEGELE IFA BORU SPECIAL BOARDING SECONDARY SCHOOL ONLINE EXAMINATION SYSTEM</h1>
+      <span id="cloudStatusBadge" class="badge badge-flag">Grade 12 A-C</span>
+    </div>
+    <div id="navUserBox" class="hidden" style="display:flex;align-items:center;gap:12px;">
+      <span id="navUserText" style="font-size:14px;"></span>
+      <button type="button" class="btn btn-outline" style="color:#fff;border-color:#94a3b8;" onclick="handleLogout()">Sign Out</button>
+    </div>
+  </nav>
+
+  <div id="appContainer" class="container"></div>
+
+  <script>
+    const API_BASE_URL = ""; // Same-origin FastAPI server; works from every student computer.
+    let backendOnline = false;
+
+    async function apiFetch(path, options = {}) {
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        headers: {
+          ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+          ...(user?.token ? { "Authorization": `Bearer ${user.token}` } : {}),
+          ...(options.headers || {})
+        },
+        ...options
+      });
+      if (!res.ok) {
+        let detail = `Request failed (${res.status})`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.detail) detail = String(errJson.detail);
+        } catch (_e) {}
+        throw new Error(detail);
+      }
+      return res.json();
+    }
+
+    async function checkBackendAndHydrate() {
+      try {
+        const includeAnswers = user?.role === "admin";
+        const [rosterData, examsData] = await Promise.all([
+          apiFetch("/roster"),
+          apiFetch(`/exams?include_answers=${includeAnswers ? "true" : "false"}`)
+        ]);
+        backendOnline = true;
+        if (Array.isArray(rosterData) && rosterData.length > 0) {
+          studentRoster = rosterData;
+          saveJsonStorage(STORAGE_KEY_ROSTER, studentRoster);
+        }
+        if (Array.isArray(examsData) && examsData.length > 0) {
+          exams = examsData;
+          saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+        }
+        if (user?.role === "admin") {
+          try {
+            const resData = await apiFetch("/results");
+            if (Array.isArray(resData)) {
+              results = resData;
+              saveJsonStorage(STORAGE_KEY_RESULTS, results);
+            }
+          } catch (_rErr) {}
+        }
+        updateCloudBadge();
+        if (!activeExam) render();
+      } catch (_err) {
+        backendOnline = false;
+        updateCloudBadge();
+      }
+    }
+
+    const FIREBASE_CONFIG = {
+      apiKey: "REPLACE_WITH_YOUR_FIREBASE_API_KEY",
+      authDomain: "moe-exam-portal.firebaseapp.com",
+      projectId: "moe-exam-portal",
+      storageBucket: "moe-exam-portal.firebasestorage.app",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:0000000000000000"
+    };
+
+    let db = null;
+    let firebaseReady = false;
+
+    function hasValidFirebaseConfig(cfg) {
+      return Boolean(
+        cfg &&
+        typeof cfg.apiKey === "string" &&
+        cfg.apiKey.trim().length > 10 &&
+        !cfg.apiKey.includes("REPLACE_WITH_") &&
+        typeof cfg.projectId === "string" &&
+        cfg.projectId.trim().length > 0
+      );
+    }
+
+    function initFirebase() {
+      try {
+        if (typeof firebase !== "undefined" && hasValidFirebaseConfig(FIREBASE_CONFIG)) {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_CONFIG);
+          }
+          db = firebase.firestore();
+          firebaseReady = true;
+        }
+      } catch (err) {
+        console.error("Firebase init failed:", err);
+        firebaseReady = false;
+      }
+      updateCloudBadge();
+    }
+
+    function updateCloudBadge() {
+      const badge = document.getElementById("cloudStatusBadge");
+      if (!badge) return;
+      if (backendOnline) {
+        badge.textContent = "FastAPI Backend Connected";
+        badge.className = "badge badge-ok";
+      } else if (firebaseReady) {
+        badge.textContent = "Firebase Cloud Synced";
+        badge.className = "badge badge-ok";
+      } else {
+        badge.textContent = "I WISH YOU GOOD SCORE";
+        badge.className = "badge badge-flag";
+      }
+    }
+
+    const OPTION_LABELS = ["A", "B", "C", "D"];
+    const STORAGE_KEY_EXAMS = "moe_exam_portal_exams_v1";
+    const STORAGE_KEY_RESULTS = "moe_exam_portal_results_v1";
+    const STORAGE_KEY_BG = "moe_exam_portal_bg_v1";
+    const STORAGE_KEY_ATTEMPTS = "moe_exam_portal_attempts_v1";
+    const STORAGE_KEY_USER = "moe_exam_portal_user_v1";
+    const STORAGE_KEY_GENERAL_INSTRUCTIONS = "moe_exam_portal_general_instructions_v1";
+    const STORAGE_KEY_PASSWORDS = "moe_exam_portal_passwords_v1";
+    const STORAGE_KEY_ROSTER = "moe_exam_portal_roster_v1";
+    const STORAGE_KEY_EXTRA_TIME = "moe_exam_portal_extra_time_v1";
+    const EXAM_SESSION_KEY = "moe_exam_active_session_v1";
+    const DEFAULT_STUDENT_PASSWORD = "1234";
+    const DEFAULT_ADMIN_PASSWORD = "muste@admin";
+    const MAX_TAB_SWITCHES_BEFORE_AUTO_SUBMIT = 3;
+
+    const INITIAL_STUDENT_ROSTER = [
+      { id: "STU1001", fullName: "Chala Tolosa", track: "Natural" }
+    ];
+
+    const DEFAULT_GENERAL_INSTRUCTIONS =
+      "1. Each exam allows one attempt only. Do not refresh or close the browser.\n" +
+      "2. Switching tabs, minimizing the window, or attempting screenshots is recorded and may auto-submit.\n" +
+      "3. Answer all questions carefully before the timer runs out.";
+
+    const INITIAL_EXAMS = [
+      {
+        id: 1,
+        title: "Grade 12 National Mock Exam — Mathematics (Natural)",
+        subject: "Mathematics",
+        track: "Natural",
+        durationMinutes: 15,
+        passingScore: 50,
+        quizPassword: "",
+        instructions: "Read each mathematics question carefully. Only one option is correct per question.",
+        questions: [
+          {
+            id: 101,
+            _orderIndex: 0,
+            text: "If 3x + 5 = 20, what is the value of x?",
+            points: 2,
+            options: [
+              { id: 1, _orderIndex: 0, label: "A", text: "3", isCorrect: false },
+              { id: 2, _orderIndex: 1, label: "B", text: "5", isCorrect: true },
+              { id: 3, _orderIndex: 2, label: "C", text: "15", isCorrect: false },
+              { id: 4, _orderIndex: 3, label: "D", text: "25", isCorrect: false }
+            ]
+          },
+          {
+            id: 102,
+            _orderIndex: 1,
+            text: "Which of the following is a prime number?",
+            points: 2,
+            options: [
+              { id: 5, _orderIndex: 0, label: "A", text: "9", isCorrect: false },
+              { id: 6, _orderIndex: 1, label: "B", text: "15", isCorrect: false },
+              { id: 7, _orderIndex: 2, label: "C", text: "17", isCorrect: true },
+              { id: 8, _orderIndex: 3, label: "D", text: "21", isCorrect: false }
+            ]
+          }
+        ]
+      }
+    ];
+
+    function stripInlineAnswerText(str) {
+      return String(str ?? "")
+        .replace(/[\[\(\{]?\s*(?:correct\s*)?(?:answers?|ans|key|solution)\s*[:=\-]?\s*(?:is\s*)?[A-Da-d]\s*[\]\)\}]?\.?/gi, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function loadJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw === null) return fallback;
+        return JSON.parse(raw);
+      } catch (_err) {
+        return fallback;
+      }
+    }
+
+    function saveJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_err) {}
+    }
+
+    let user = loadJsonStorage(STORAGE_KEY_USER, null);
+    let exams = loadJsonStorage(STORAGE_KEY_EXAMS, null);
+    if (!Array.isArray(exams) || exams.length === 0) exams = INITIAL_EXAMS;
+    let results = loadJsonStorage(STORAGE_KEY_RESULTS, []);
+    if (!Array.isArray(results)) results = [];
+    let studentRoster = loadJsonStorage(STORAGE_KEY_ROSTER, null);
+    if (!Array.isArray(studentRoster)) studentRoster = INITIAL_STUDENT_ROSTER;
+    let extraTimeOverrides = loadJsonStorage(STORAGE_KEY_EXTRA_TIME, {});
+    if (!extraTimeOverrides || typeof extraTimeOverrides !== "object" || Array.isArray(extraTimeOverrides)) extraTimeOverrides = {};
+    let appliedExtraMinutes = 0;
+    let userPasswords = loadJsonStorage(STORAGE_KEY_PASSWORDS, {});
+    if (!userPasswords || typeof userPasswords !== "object" || Array.isArray(userPasswords)) {
+      userPasswords = {};
+    }
+    let bgUrl = (() => {
+      try {
+        const savedBg = localStorage.getItem(STORAGE_KEY_BG);
+        return savedBg !== null ? savedBg : "school-bg.jpg";
+      } catch (_err) {
+        return "school-bg.jpg";
+      }
+    })();
+    let generalInstructions = (() => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_GENERAL_INSTRUCTIONS);
+        return saved !== null ? saved : DEFAULT_GENERAL_INSTRUCTIONS;
+      } catch (_err) {
+        return DEFAULT_GENERAL_INSTRUCTIONS;
+      }
+    })();
+    let completedAttempts = loadJsonStorage(STORAGE_KEY_ATTEMPTS, []);
+    if (!Array.isArray(completedAttempts)) completedAttempts = [];
+
+    function saveExamDraftState() {
+      if (!user || user.role !== "student" || !activeExam || submittedResult) return;
+      try {
+        localStorage.setItem(
+          EXAM_SESSION_KEY,
+          JSON.stringify({
+            studentId: String(user.id || "").trim().toUpperCase(),
+            examId: Number(activeExam.id),
+            secondsLeft: Math.max(0, Number(secondsLeft) || 0),
+            currentIdx: Math.max(0, Number(currentIdx) || 0),
+            studentAnswers: studentAnswers || {},
+            flaggedQuestions: flaggedQuestions || {},
+            tabSwitches: Number(tabSwitches) || 0,
+            extraMinutesApplied: Number(appliedExtraMinutes) || 0,
+            startedAt: Number(activeExam.startedAt) || Date.now()
+          })
+        );
+      } catch (_e) {}
+    }
+
+    function loadExamDraftState(studentId, examId) {
+      try {
+        const raw = localStorage.getItem(EXAM_SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (
+          String(parsed?.studentId || "").trim().toUpperCase() === String(studentId || "").trim().toUpperCase() &&
+          Number(parsed?.examId) === Number(examId) &&
+          Number(parsed?.secondsLeft) > 0
+        ) {
+          return parsed;
+        }
+        return null;
+      } catch (_e) {
+        return null;
+      }
+    }
+
+    function clearExamDraftState() {
+      try {
+        localStorage.removeItem(EXAM_SESSION_KEY);
+      } catch (_e) {}
+    }
+
+    function normalizeTrackValue(rawTrack) {
+      const val = String(rawTrack || "").trim().toLowerCase();
+      if (val.startsWith("nat")) return "Natural";
+      if (val.startsWith("soc")) return "Social";
+      return "All";
+    }
+
+    function findStudentInRoster(rawId) {
+      const cleanId = String(rawId || "").trim().toUpperCase();
+      if (!cleanId) return null;
+      return studentRoster.find((s) => String(s.id || "").trim().toUpperCase() === cleanId) || null;
+    }
+
+    function getAccountPasswordKey(role, id) {
+      return `${String(role || "student").toLowerCase()}::${String(id || "").trim().toUpperCase()}`;
+    }
+
+    function getStoredPassword(role, id) {
+      const key = getAccountPasswordKey(role, id);
+      if (Object.prototype.hasOwnProperty.call(userPasswords, key) && userPasswords[key]) {
+        return String(userPasswords[key]);
+      }
+      return role === "admin" ? DEFAULT_ADMIN_PASSWORD : DEFAULT_STUDENT_PASSWORD;
+    }
+
+    function hasStudentChangedPassword(studentId) {
+      if (user && user.passwordChangedOnce === true) return true;
+      if (user && user.mustChangePassword === false) return true;
+      const key = getAccountPasswordKey("student", studentId || user?.id || "");
+      return Boolean(
+        Object.prototype.hasOwnProperty.call(userPasswords, key) &&
+        userPasswords[key] &&
+        String(userPasswords[key]) !== DEFAULT_STUDENT_PASSWORD
+      );
+    }
+
+    function setStoredPassword(role, id, newPass) {
+      const key = getAccountPasswordKey(role, id);
+      userPasswords = { ...userPasswords, [key]: String(newPass) };
+      saveJsonStorage(STORAGE_KEY_PASSWORDS, userPasswords);
+      syncPasswordsToCloud();
+    }
+
+    let loginErrorMsg = "";
+    let passwordChangeMsg = "";
+    let passwordChangeError = "";
+    let examStartNotice = "";
+    let quizUnlockExamId = null;
+    let quizUnlockError = "";
+
+    let adminMsg = "";
+    let randomizeQuestions = false;
+    let randomizeOptions = false;
+    let selectedAdminExamId = exams[0]?.id || "";
+    let draftQuestionImageUrl = "";
+    let csvDefaultPointsDraft = 1;
+    let pdfDefaultPointsDraft = 1;
+
+    let activeExam = null;
+    let currentIdx = 0;
+    let studentAnswers = {};
+    let flaggedQuestions = {};
+    let secondsLeft = 0;
+    let tabSwitches = 0;
+    let screenshotWarnings = 0;
+    let showTimer = true;
+    let saveStatus = "";
+    let unansweredWarning = "";
+    let submittedResult = null;
+    let examTimerId = null;
+    let visibilityListenerAttached = false;
+    let blurListenerAttached = false;
+    let lastAwayTimestamp = 0;
+
+    function isStudentTakingExam() {
+      return Boolean(user && user.role === "student" && activeExam && !submittedResult);
+    }
+
+    // Show/hide the exam countdown without stopping or resetting the timer.
+    function toggleStudentTimer() {
+      showTimer = !showTimer;
+      const timerEl = document.getElementById("studentTimerBox");
+      const toggleBtn = document.getElementById("toggleStudentTimerBtn");
+      if (timerEl) timerEl.style.display = showTimer ? "block" : "none";
+      if (toggleBtn) {
+        toggleBtn.textContent = showTimer ? "Hide Time" : "Show Time";
+        toggleBtn.setAttribute("aria-pressed", String(showTimer));
+      }
+    }
+
+    function enterExamFullscreen() {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      }
+    }
+
+    function exitExamFullscreen() {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function handleExamAwayEvent(reasonText) {
+      if (!isStudentTakingExam()) return;
+      const now = Date.now();
+      if (now - lastAwayTimestamp < 800) return;
+      lastAwayTimestamp = now;
+
+      tabSwitches += 1;
+      saveStatus = `${reasonText} (${tabSwitches}/${MAX_TAB_SWITCHES_BEFORE_AUTO_SUBMIT})`;
+      saveExamDraftState();
+
+      document.querySelectorAll(".exam-locked").forEach((el) => {
+        el.classList.add("exam-screen-blur");
+      });
+
+      if (tabSwitches >= MAX_TAB_SWITCHES_BEFORE_AUTO_SUBMIT) {
+        submitStudentExam(true, "Auto-Submitted (Tab/Window Violation Limit Reached)");
+        return;
+      }
+
+      if (user && user.role === "student") {
+        render();
+      }
+    }
+
+    function triggerScreenshotWarning() {
+      if (!isStudentTakingExam()) return;
+      screenshotWarnings += 1;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText("Exam content is protected.").catch(() => {});
+      }
+      handleExamAwayEvent("Warning: Screenshot / screen capture attempt detected!");
+    }
+
+    document.addEventListener("paste", function (e) {
+      if (!user || user.role !== "admin" || isStudentTakingExam()) return;
+      const activeTag = document.activeElement?.tagName?.toLowerCase() || "";
+      if (activeTag === "input" || activeTag === "textarea") {
+        const hasImg = Array.from(e.clipboardData?.items || []).some((it) => it.type && it.type.startsWith("image/"));
+        if (!hasImg) return;
+      }
+      handleQuestionImagePaste(e);
+    });
+
+    function attachAntiCheatListeners() {
+      document.addEventListener("contextmenu", function (e) {
+        if (isStudentTakingExam()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+
+      ["copy", "cut", "paste"].forEach(function (evtName) {
+        document.addEventListener(evtName, function (e) {
+          if (isStudentTakingExam()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (!isStudentTakingExam()) return;
+        const key = (e.key || "").toLowerCase();
+        if (key === "printscreen" || e.keyCode === 44) {
+          e.preventDefault();
+          triggerScreenshotWarning();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && ["c", "x", "v", "u", "s", "p", "a"].includes(key)) {
+          e.preventDefault();
+        }
+        if (key === "f12" || ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(key))) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+
+      document.addEventListener("keyup", function (e) {
+        if (!isStudentTakingExam()) return;
+        const key = (e.key || "").toLowerCase();
+        if (key === "printscreen" || e.keyCode === 44) {
+          e.preventDefault();
+          triggerScreenshotWarning();
+        }
+      });
+    }
+
+    function applyBackground(url) {
+      try {
+        localStorage.setItem(STORAGE_KEY_BG, url || "");
+      } catch (_err) {}
+      const safeUrl = (url || "").replace(/"/g, '\\"');
+      document.body.style.backgroundImage = safeUrl
+        ? `linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.72)), url("${safeUrl}")`
+        : "none";
+      document.body.style.backgroundSize = "cover";
+      document.body.style.backgroundPosition = "center";
+      document.body.style.backgroundAttachment = "fixed";
+    }
+
+    function persistLocal() {
+      saveJsonStorage(STORAGE_KEY_USER, user);
+      saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+      saveJsonStorage(STORAGE_KEY_RESULTS, results);
+      saveJsonStorage(STORAGE_KEY_ATTEMPTS, completedAttempts);
+      saveJsonStorage(STORAGE_KEY_PASSWORDS, userPasswords);
+      saveJsonStorage(STORAGE_KEY_ROSTER, studentRoster);
+      try {
+        localStorage.setItem(STORAGE_KEY_GENERAL_INSTRUCTIONS, generalInstructions);
+      } catch (_err) {}
+      applyBackground(bgUrl);
+    }
+
+    async function syncRosterToCloud() {
+      if (!firebaseReady || !db) return;
+      try {
+        await db.collection("portal_state").doc("student_roster").set({
+          list: studentRoster,
+          updatedAt: Date.now()
+        });
+      } catch (err) {
+        console.error("Failed to sync student roster to Firebase:", err);
+      }
+    }
+
+    async function syncPasswordsToCloud() {
+      if (!firebaseReady || !db) return;
+      try {
+        await db.collection("portal_state").doc("user_passwords").set({
+          map: userPasswords,
+          updatedAt: Date.now()
+        });
+      } catch (err) {
+        console.error("Failed to sync passwords to Firebase:", err);
+      }
+    }
+
+    async function syncExamsToCloud() {
+      if (!firebaseReady || !db) return;
+      try {
+        await db.collection("portal_state").doc("exams_data").set({
+          list: exams,
+          updatedAt: Date.now()
+        });
+      } catch (err) {
+        console.error("Failed to sync exams to Firebase:", err);
+      }
+    }
+
+    async function saveResultToCloud(resObj, attemptKey) {
+      if (!firebaseReady || !db) return;
+      try {
+        const docId = `${resObj.studentId}_${resObj.examId}_${Date.now()}`;
+        await db.collection("exam_results").doc(docId).set({
+          ...resObj,
+          docId,
+          submittedAt: Date.now()
+        });
+        if (attemptKey) {
+          await db.collection("completed_attempts").doc(attemptKey.replace(/[^A-Za-z0-9_:-]/g, "_")).set({
+            key: attemptKey,
+            studentId: resObj.studentId,
+            examId: resObj.examId,
+            createdAt: Date.now()
+          });
+        }
+      } catch (err) {
+        console.error("Failed to save result to Firebase:", err);
+      }
+    }
+
+    async function deleteSingleResultInCloud(item) {
+      if (!firebaseReady || !db || !item) return;
+      try {
+        if (item.docId) await db.collection("exam_results").doc(item.docId).delete();
+        if (item.studentId && item.examId !== undefined) {
+          const key = `${String(item.studentId).toUpperCase()}::${item.examId}`;
+          const safeId = key.replace(/[^A-Za-z0-9_:-]/g, "_");
+          await db.collection("completed_attempts").doc(safeId).delete();
+        }
+      } catch (err) {
+        console.error("Failed to delete result in Firebase:", err);
+      }
+    }
+
+    function extraTimeKey(studentId, examId) {
+      return `${String(studentId || "").trim().toUpperCase()}::${Number(examId)}`;
+    }
+
+    async function saveIndividualExtraTime() {
+      const studentId = document.getElementById("extraTimeStudent")?.value || "";
+      const examId = Number(document.getElementById("extraTimeExam")?.value || 0);
+      const minutes = Math.max(0, Math.min(600, Number(document.getElementById("extraTimeMinutes")?.value) || 0));
+      const student = findStudentInRoster(studentId);
+      if (!student || !examId || !exams.some((ex) => Number(ex.id) === examId)) {
+        adminMsg = "Please select a registered student and a valid exam."; render(); return;
+      }
+      const key = extraTimeKey(student.id, examId);
+      const previous = Number(extraTimeOverrides[key]?.minutes) || 0;
+      if (minutes <= previous) {
+        adminMsg = `Enter a number greater than the current extra time (${previous} minutes), or use Reset.`; render(); return;
+      }
+      extraTimeOverrides[key] = { studentId: student.id, examId, minutes, updatedAt: Date.now() };
+      saveJsonStorage(STORAGE_KEY_EXTRA_TIME, extraTimeOverrides);
+      if (firebaseReady && db) {
+        try {
+          await db.collection("portal_state").doc("individual_extra_time").set({ map: extraTimeOverrides, updatedAt: Date.now() });
+          adminMsg = `Added ${minutes - previous} extra minute(s) for ${student.fullName} (${student.id}) only.`;
+        } catch (err) {
+          console.error("Could not sync individual extra time:", err);
+          adminMsg = "Saved on this browser, but cloud sync failed. Students on other devices will not receive the change yet.";
+        }
+      } else {
+        adminMsg = "Saved on this browser only. Connect Firebase for students on other devices to receive the extra time.";
+      }
+      render();
+    }
+
+    async function resetIndividualExtraTime() {
+      const studentId = document.getElementById("extraTimeStudent")?.value || "";
+      const examId = Number(document.getElementById("extraTimeExam")?.value || 0);
+      const key = extraTimeKey(studentId, examId);
+      delete extraTimeOverrides[key];
+      saveJsonStorage(STORAGE_KEY_EXTRA_TIME, extraTimeOverrides);
+      if (firebaseReady && db) {
+        try { await db.collection("portal_state").doc("individual_extra_time").set({ map: extraTimeOverrides, updatedAt: Date.now() }); }
+        catch (err) { console.error("Could not sync extra-time reset:", err); }
+      }
+      adminMsg = "Individual extra-time override reset. This does not take back time already added to an active exam.";
+      render();
+    }
+
+    function applyIncomingExtraTime(map) {
+      if (!map || typeof map !== "object") return;
+      extraTimeOverrides = map;
+      saveJsonStorage(STORAGE_KEY_EXTRA_TIME, extraTimeOverrides);
+      if (!isStudentTakingExam()) return;
+      const key = extraTimeKey(user.id, activeExam.id);
+      const total = Math.max(0, Number(extraTimeOverrides[key]?.minutes) || 0);
+      const delta = total - appliedExtraMinutes;
+      if (delta > 0) {
+        secondsLeft += delta * 60;
+        appliedExtraMinutes = total;
+        saveExamDraftState();
+        const timerEl = document.getElementById("studentTimerBox");
+        if (timerEl) { timerEl.textContent = formatTime(secondsLeft); timerEl.className = `timer-box ${secondsLeft < 60 ? "timer-danger" : ""}`; }
+        const statusEl = document.getElementById("saveStatus");
+        if (statusEl) statusEl.textContent = `Administrator added ${delta} extra minute(s).`;
+      }
+    }
+
+    function attachRealtimeListeners() {
+      if (!firebaseReady || !db) return;
+      db.collection("portal_state").doc("individual_extra_time").onSnapshot((doc) => {
+        if (doc.exists && doc.data()?.map) applyIncomingExtraTime(doc.data().map);
+      });
+      db.collection("portal_state").doc("student_roster").onSnapshot((doc) => {
+        if (doc.exists && Array.isArray(doc.data()?.list)) {
+          studentRoster = doc.data().list;
+          saveJsonStorage(STORAGE_KEY_ROSTER, studentRoster);
+          if (!activeExam) render();
+        }
+      });
+      db.collection("portal_state").doc("exams_data").onSnapshot((doc) => {
+        if (doc.exists && Array.isArray(doc.data()?.list)) {
+          exams = doc.data().list;
+          saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+          if (!activeExam) render();
+        }
+      });
+      db.collection("exam_results").orderBy("submittedAt", "desc").onSnapshot((snap) => {
+        results = snap.docs.map((d) => d.data());
+        saveJsonStorage(STORAGE_KEY_RESULTS, results);
+        if (!activeExam && user?.role === "admin") render();
+      });
+    }
+
+    function updateNavbar() {
+      const box = document.getElementById("navUserBox");
+      const label = document.getElementById("navUserText");
+      updateCloudBadge();
+      if (!user) {
+        box.classList.add("hidden");
+        box.style.display = "none";
+      } else {
+        box.classList.remove("hidden");
+        box.style.display = "flex";
+        label.textContent = `${user.fullName} (${user.role === "admin" ? "Admin" : `${user.id} • ${user.track || "All"}`})`;
+      }
+    }
+
+    function handleLogout() {
+      clearInterval(examTimerId);
+      exitExamFullscreen();
+      activeExam = null;
+      submittedResult = null;
+      passwordChangeMsg = "";
+      passwordChangeError = "";
+      examStartNotice = "";
+      quizUnlockExamId = null;
+      quizUnlockError = "";
+      user = null;
+      persistLocal();
+      render();
+    }
+
+    function render() {
+      applyBackground(bgUrl);
+      updateNavbar();
+      const root = document.getElementById("appContainer");
+      if (!user) {
+        root.style.maxWidth = "460px";
+        root.style.marginTop = "48px";
+        renderLoginView(root);
+      } else if (user.role === "admin") {
+        root.style.maxWidth = "1180px";
+        root.style.marginTop = "24px";
+        renderAdminDashboard(root);
+      } else {
+        root.style.maxWidth = "1180px";
+        root.style.marginTop = "24px";
+        renderStudentPortal(root);
+      }
+    }
+
+    function onStudentIdInput() {
+      const roleEl = document.getElementById("loginRole");
+      if (!roleEl || roleEl.value !== "student") return;
+      const idEl = document.getElementById("loginUserId");
+      const nameEl = document.getElementById("loginFullName");
+      const trackEl = document.getElementById("loginTrack");
+      const hintEl = document.getElementById("rosterLookupHint");
+      const matched = findStudentInRoster(idEl?.value);
+
+      if (matched) {
+        if (nameEl) nameEl.value = matched.fullName;
+        if (trackEl && matched.track && matched.track !== "All") trackEl.value = matched.track;
+        if (hintEl) {
+          hintEl.textContent = `Registered student: ${matched.fullName} (${matched.track || "All"})`;
+          hintEl.style.color = "#166534";
+        }
+      } else if (hintEl) {
+        hintEl.textContent = "Enter a Student ID registered by the Admin.";
+        hintEl.style.color = "#64748b";
+      }
+    }
+
+    function renderLoginView(root) {
+      const defaultStudent = studentRoster[0] || { id: "", fullName: "", track: "Natural" };
+      const matchedFirst = findStudentInRoster(defaultStudent.id);
+      const initialTrack = matchedFirst?.track && matchedFirst.track !== "All" ? matchedFirst.track : "Natural";
+
+      root.innerHTML = `
+        <div class="card">
+          <h2 style="margin-top:0;">Exam Portal Sign In</h2>
+          <p style="color:#64748b;font-size:14px;">
+            Sign in with your ID and password. Default student password: <strong>${escapeHtml(DEFAULT_STUDENT_PASSWORD)}</strong>
+          </p>
+          ${loginErrorMsg ? `<div class="alert-err">${escapeHtml(loginErrorMsg)}</div>` : ""}
+          <form id="loginForm">
+            <label>Role</label>
+            <select id="loginRole" onchange="onLoginRoleChange()">
+              <option value="student">Student</option>
+              <option value="admin">Admin / Instructor/Mustefa</option>
+            </select>
+
+            <label>User ID</label>
+            <input id="loginUserId" value="${escapeHtml(defaultStudent.id)}" placeholder="e.g., STU1001" oninput="onStudentIdInput()" required />
+            <small id="rosterLookupHint" style="display:block;margin:-8px 0 12px;font-weight:600;color:${matchedFirst ? "#166534" : "#64748b"};">
+              ${matchedFirst ? `Registered student: ${escapeHtml(matchedFirst.fullName)} (${escapeHtml(matchedFirst.track || "All")})` : "Enter a Student ID registered by the Admin."}
+            </small>
+
+            <label>Full Name</label>
+            <input id="loginFullName" value="${escapeHtml(defaultStudent.fullName)}" placeholder="Full Name" required />
+
+            <label>Password</label>
+            <input id="loginPassword" type="password" value="${escapeHtml(DEFAULT_STUDENT_PASSWORD)}" placeholder="Enter password" required />
+
+            <div id="loginTrackGroup">
+              <label>Stream / Track</label>
+              <select id="loginTrack">
+                <option value="Natural" ${initialTrack === "Natural" ? "selected" : ""}>Natural Science</option>
+                <option value="Social" ${initialTrack === "Social" ? "selected" : ""}>Social Science</option>
+              </select>
+            </div>
+
+            <button type="submit" class="btn" style="width:100%;">Enter Portal</button>
+          </form>
+        </div>
+      `;
+
+      document.getElementById("loginForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const role = document.getElementById("loginRole").value;
+        const id = document.getElementById("loginUserId").value.trim();
+        const enteredName = document.getElementById("loginFullName").value.trim();
+        const enteredPass = document.getElementById("loginPassword").value;
+        const track = role === "student" ? document.getElementById("loginTrack").value : "All";
+        if (!id) return;
+
+        try {
+          const apiUser = await apiFetch("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ role, user_id: id, password: enteredPass, full_name: enteredName, track })
+          });
+          backendOnline = true;
+          if (role === "admin") {
+            try {
+              await apiFetch("/bootstrap", {
+                method: "POST",
+                body: JSON.stringify({ students: studentRoster, exams })
+              });
+            } catch (bootstrapErr) { console.warn("Initial server setup was not completed:", bootstrapErr); }
+          }
+          loginErrorMsg = "";
+          passwordChangeMsg = "";
+          passwordChangeError = "";
+          examStartNotice = "";
+          quizUnlockExamId = null;
+          quizUnlockError = "";
+          const changedFlag = apiUser.mustChangePassword === false || enteredPass !== DEFAULT_STUDENT_PASSWORD;
+          user = {
+            ...apiUser,
+            track: apiUser.track || track,
+            mustChangePassword: !changedFlag,
+            passwordChangedOnce: changedFlag
+          };
+          persistLocal();
+          if (user.role === "admin") {
+            try {
+              const [resData, adminExams] = await Promise.all([
+                apiFetch("/results"),
+                apiFetch("/exams?include_answers=true")
+              ]);
+              results = Array.isArray(resData) ? resData : results;
+              if (Array.isArray(adminExams) && adminExams.length) exams = adminExams;
+              saveJsonStorage(STORAGE_KEY_RESULTS, results);
+              saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+            } catch (_r) {}
+          } else if (user.role === "student" && backendOnline) {
+            try {
+              const studentExams = await apiFetch("/exams?include_answers=false");
+              if (Array.isArray(studentExams)) {
+                exams = studentExams;
+                saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+              }
+            } catch (_studentExamErr) {}
+          }
+          render();
+          return;
+        } catch (apiErr) {
+          if (backendOnline) {
+            loginErrorMsg = apiErr.message || "Sign in failed.";
+            render();
+            return;
+          }
+        }
+
+        if (role === "student") {
+          const rosterMatch = findStudentInRoster(id);
+          if (!rosterMatch) {
+            loginErrorMsg = "Student ID not found in the Admin student list!";
+            render();
+            return;
+          }
+        }
+        const expectedPass = getStoredPassword(role, id);
+        if (enteredPass !== expectedPass) {
+          loginErrorMsg = "Incorrect password! Please try again.";
+          render();
+          return;
+        }
+        const rosterMatch = role === "student" ? findStudentInRoster(id) : null;
+        const fullName = rosterMatch?.fullName || enteredName || id;
+        const finalTrack = role === "student" && rosterMatch?.track && rosterMatch.track !== "All"
+          ? rosterMatch.track
+          : track;
+        const changedFlag = enteredPass !== DEFAULT_STUDENT_PASSWORD;
+        loginErrorMsg = "";
+        examStartNotice = "";
+        user = {
+          id,
+          fullName,
+          role,
+          track: finalTrack,
+          mustChangePassword: !changedFlag,
+          passwordChangedOnce: changedFlag
+        };
+        persistLocal();
+        render();
+      });
+    }
+
+    function onLoginRoleChange() {
+      loginErrorMsg = "";
+      const role = document.getElementById("loginRole").value;
+      const trackGroup = document.getElementById("loginTrackGroup");
+      const idInput = document.getElementById("loginUserId");
+      const nameInput = document.getElementById("loginFullName");
+      const passInput = document.getElementById("loginPassword");
+      const hintEl = document.getElementById("rosterLookupHint");
+      if (role === "admin") {
+        trackGroup.classList.add("hidden");
+        idInput.value = "STA10191646";
+        nameInput.value = "Exam Administrator";
+        if (passInput) passInput.value = getStoredPassword("admin", "STA10191646");
+        if (hintEl) hintEl.textContent = "";
+      } else {
+        trackGroup.classList.remove("hidden");
+        const firstStu = studentRoster[0] || { id: "", fullName: "", track: "Natural" };
+        idInput.value = firstStu.id;
+        nameInput.value = firstStu.fullName;
+        if (passInput) passInput.value = getStoredPassword("student", firstStu.id);
+        onStudentIdInput();
+      }
+    }
+
+    async function onAddRosterStudent(e) {
+      e.preventDefault();
+      const rawId = document.getElementById("rosterStudentId")?.value.trim() || "";
+      const rawName = document.getElementById("rosterStudentName")?.value.trim() || "";
+      const rawTrack = document.getElementById("rosterStudentTrack")?.value || "Natural";
+      if (!rawId || !rawName) return;
+
+      const normalizedId = rawId.toUpperCase();
+      const normalizedTrack = normalizeTrackValue(rawTrack);
+      const existsIdx = studentRoster.findIndex((s) => String(s.id || "").trim().toUpperCase() === normalizedId);
+      const entry = { id: rawId, fullName: rawName, track: normalizedTrack };
+
+      if (existsIdx !== -1) {
+        studentRoster = studentRoster.map((s, i) => (i === existsIdx ? entry : s));
+      } else {
+        studentRoster = [...studentRoster, entry];
+      }
+
+      try {
+        await apiFetch("/roster/student", { method: "POST", body: JSON.stringify(entry) });
+        backendOnline = true;
+      } catch (_err) {}
+
+      adminMsg = `Saved student ${rawId} (${rawName}) in student list.`;
+      persistLocal();
+      syncRosterToCloud();
+      render();
+    }
+
+    function downloadSampleRosterCsv() {
+      const sampleCsv = [
+        "user_id,full_name,track",
+        "STU1001,Chala Tolosa,Natural",
+        "STU1002,Mekdes Abebe,Natural",
+        "STU1003,Bonsa Gemechu,Social"
+      ].join("\n");
+      const blob = new Blob([sampleCsv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "students_list.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleStudentRosterCsvUpload(inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function (ev) {
+        const lines = String(ev.target?.result || "")
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0);
+        if (lines.length === 0) return;
+
+        const firstCols = parseCsvLine(lines[0]).map((c) => c.toLowerCase());
+        const hasHeader = firstCols[0]?.includes("id") || firstCols[1]?.includes("name");
+        const dataLines = hasHeader ? lines.slice(1) : lines;
+
+        const importedStudents = dataLines
+          .map((line) => {
+            const cols = parseCsvLine(line);
+            const id = (cols[0] || "").trim();
+            const fullName = (cols[1] || "").trim();
+            const track = normalizeTrackValue(cols[2] || "All");
+            return id && fullName ? { id, fullName, track } : null;
+          })
+          .filter(Boolean);
+
+        if (importedStudents.length === 0) {
+          adminMsg = "No valid student rows found. Expected format: user_id,full_name,track";
+          render();
+          return;
+        }
+
+        const mapById = new Map();
+        studentRoster.forEach((s) => mapById.set(String(s.id || "").trim().toUpperCase(), s));
+        importedStudents.forEach((s) => mapById.set(String(s.id || "").trim().toUpperCase(), s));
+        studentRoster = Array.from(mapById.values());
+
+        try {
+          await apiFetch("/roster/bulk", { method: "POST", body: JSON.stringify({ students: importedStudents }) });
+          backendOnline = true;
+        } catch (_err) {}
+
+        adminMsg = `Imported/updated ${importedStudents.length} student(s) in roster!`;
+        persistLocal();
+        syncRosterToCloud();
+        render();
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    async function onDeleteRosterStudent(idx) {
+      const target = studentRoster[idx];
+      studentRoster = studentRoster.filter((_, i) => i !== idx);
+      if (target?.id) {
+        try {
+          await apiFetch(`/roster/student/${encodeURIComponent(target.id)}`, { method: "DELETE" });
+        } catch (_err) {}
+      }
+      adminMsg = target ? `Removed ${target.fullName} (${target.id}) from student list.` : "Student removed.";
+      persistLocal();
+      syncRosterToCloud();
+      render();
+    }
+
+    function onClearStudentRoster() {
+      studentRoster = [];
+      adminMsg = "Cleared all students from the roster.";
+      persistLocal();
+      syncRosterToCloud();
+      render();
+    }
+
+    function focusChangePasswordSection() {
+      passwordChangeError = "You must change your default password before starting any exam.";
+      render();
+      const el = document.getElementById("changePasswordCard");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    async function onChangeStudentPassword(e) {
+      e.preventDefault();
+      if (!user || user.role !== "student") return;
+      const curPass = document.getElementById("currentPassInput")?.value || "";
+      const newPass = document.getElementById("newPassInput")?.value || "";
+      const confirmPass = document.getElementById("confirmPassInput")?.value || "";
+
+      passwordChangeMsg = "";
+      passwordChangeError = "";
+      examStartNotice = "";
+
+      if (newPass.trim().length < 4) {
+        passwordChangeError = "New password must be at least 4 characters long.";
+        render();
+        return;
+      }
+      if (newPass === DEFAULT_STUDENT_PASSWORD) {
+        passwordChangeError = `You cannot use the default password (${DEFAULT_STUDENT_PASSWORD}). Choose your own password.`;
+        render();
+        return;
+      }
+      if (newPass !== confirmPass) {
+        passwordChangeError = "New password and confirmation do not match.";
+        render();
+        return;
+      }
+
+      if (backendOnline) {
+        try {
+          await apiFetch("/auth/change-password", {
+            method: "POST",
+            body: JSON.stringify({
+              role: "student",
+              user_id: user.id,
+              current_password: curPass,
+              new_password: newPass
+            })
+          });
+        } catch (apiErr) {
+          passwordChangeError = apiErr.message || "Failed to update password on server.";
+          render();
+          return;
+        }
+      } else {
+        const stored = getStoredPassword("student", user.id);
+        if (curPass !== stored) {
+          passwordChangeError = "Current password is incorrect.";
+          render();
+          return;
+        }
+      }
+
+      user = { ...user, mustChangePassword: false, passwordChangedOnce: true };
+      setStoredPassword("student", user.id, newPass);
+      persistLocal();
+      passwordChangeMsg = "Password updated! You can now click 'Start Exam' to begin your exam.";
+      render();
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') inQuotes = !inQuotes;
+        else if (char === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else current += char;
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    function downloadSampleCsv() {
+      const sampleCsv = [
+        "question_text,option_a,option_b,option_c,option_d,correct_option,points",
+        '"19. Identify the misspelled word.","Argument","Commitment","Indispensable","Recieve","D",1',
+        '"20. Identify the misspelled word.","Conscientious","Maintenance","Occurence","Rhythm","C",1'
+      ].join("\n");
+      const blob = new Blob([sampleCsv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sample_questions.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleCsvUpload(inputEl) {
+      const file = inputEl.files?.[0];
+      const examId = Number(document.getElementById("csvExamSelect")?.value || selectedAdminExamId);
+      const defaultPts = Math.max(1, Number(document.getElementById("csvDefaultPoints")?.value) || csvDefaultPointsDraft || 1);
+      csvDefaultPointsDraft = defaultPts;
+      if (!file || !examId) return;
+
+      const reader = new FileReader();
+      reader.onload = async function (event) {
+        const lines = String(event.target?.result || "")
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0);
+        if (lines.length < 2) return;
+
+        const parsedQuestions = lines
+          .slice(1)
+          .map((line, index) => {
+            const cols = parseCsvLine(line);
+            const [qText, optA, optB, optC, optD, correctLabel, pointsVal, imageUrlVal] = cols;
+            const correct = (correctLabel || "A").toUpperCase();
+            const baseId = Date.now() + index * 100 + Math.floor(Math.random() * 90);
+            const finalPoints = Number(pointsVal) > 0 ? Number(pointsVal) : defaultPts;
+
+            if (backendOnline) {
+              apiFetch(`/exams/${examId}/questions`, {
+                method: "POST",
+                body: JSON.stringify({
+                  text: stripInlineAnswerText(qText || ""),
+                  option_a: optA || "",
+                  option_b: optB || "",
+                  option_c: optC || "",
+                  option_d: optD || "",
+                  correct_label: correct,
+                  points: finalPoints,
+                  image_url: (imageUrlVal || "").trim()
+                })
+              }).catch(() => {});
+            }
+
+            const rawOpts = [
+              { id: baseId + 1, label: "A", text: stripInlineAnswerText(optA || ""), isCorrect: correct === "A" },
+              { id: baseId + 2, label: "B", text: stripInlineAnswerText(optB || ""), isCorrect: correct === "B" },
+              { id: baseId + 3, label: "C", text: stripInlineAnswerText(optC || ""), isCorrect: correct === "C" },
+              { id: baseId + 4, label: "D", text: stripInlineAnswerText(optD || ""), isCorrect: correct === "D" }
+            ].filter((o) => o.text.length > 0).map((o, oIdx) => ({ ...o, _orderIndex: oIdx }));
+
+            return {
+              id: baseId,
+              _orderIndex: index,
+              text: stripInlineAnswerText(qText || ""),
+              imageUrl: (imageUrlVal || "").trim(),
+              points: finalPoints,
+              options: rawOpts
+            };
+          })
+          .filter((q) => q.text.length > 0);
+
+        exams = exams.map((ex) =>
+          ex.id === examId ? { ...ex, questions: [...ex.questions, ...parsedQuestions] } : ex
+        );
+        selectedAdminExamId = examId;
+        adminMsg = `Imported ${parsedQuestions.length} questions from CSV!`;
+        persistLocal();
+        syncExamsToCloud();
+        if (backendOnline) {
+          setTimeout(async () => {
+            try {
+              exams = await apiFetch("/exams?include_answers=true");
+              saveJsonStorage(STORAGE_KEY_EXAMS, exams);
+              render();
+            } catch (_e) {}
+          }, 400);
+        }
+        render();
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function normalizeAnswerLetter(val) {
+      const m = String(val || "").trim().toUpperCase().match(/\b([A-D])\b/);
+      return m ? m[1] : null;
+    }
+
+    function extractAnswerKeyFromPdfText(rawText) {
+      const answerMap = new Map();
+      const text = String(rawText || "").replace(/\r\n/g, "\n");
+      const keySectionMatch = text.match(/(?:answer\s*key|answers?\s*key|answer\s*sheet|solution\s*key)[\s\S]*$/i);
+      const keyScope = keySectionMatch ? keySectionMatch[0] : text;
+
+      const pairRegex = /(?:^|[\s;,|])(\d{1,3})\s*(?:[\.\)\:\=\-]|->)\s*([A-Da-d])(?=$|[\s;,|])/gm;
+      let pairMatch;
+      while ((pairMatch = pairRegex.exec(keyScope)) !== null) {
+        const qNum = Number(pairMatch[1]);
+        const ansLetter = normalizeAnswerLetter(pairMatch[2]);
+        if (qNum > 0 && ansLetter && keySectionMatch) answerMap.set(qNum, ansLetter);
+      }
+
+      const lines = text.split(/\n+/);
+      let lastQuestionNum = null;
+      lines.forEach((line) => {
+        const qStart = line.match(/^\s*(\d{1,3})[\.\)]\s+/);
+        if (qStart) lastQuestionNum = Number(qStart[1]);
+        const inlineAns = line.match(
+          /(?:^|[\s;|])(?:correct\s*)?(?:answer|ans|key|solution)\s*(?:is|for\s*q(?:uestion)?\s*(\d{1,3}))?\s*[:=\-]?\s*([A-Da-d])\b/i
+        );
+        if (inlineAns) {
+          const targetNum = inlineAns[1] ? Number(inlineAns[1]) : lastQuestionNum;
+          const letter = normalizeAnswerLetter(inlineAns[2]);
+          if (targetNum && letter) answerMap.set(targetNum, letter);
+        }
+      });
+      return answerMap;
+    }
+
+    function parseSchoolExamText(rawText, answerKeyMap = new Map()) {
+      const clean = (str) => stripInlineAnswerText((str || "").replace(/\s+/g, " ").trim());
+      const strippedAnswers = rawText
+        .replace(/^\s*(?:correct\s*)?(?:answer|ans|key|solution)\s*[:=\-]\s*[A-Da-d]\b.*$/gim, "")
+        .replace(/(?:^|\n)\s*(?:answer\s*key|answers?\s*key|answer\s*sheet)[\s\S]*$/i, "");
+
+      const normalized = strippedAnswers
+        .replace(/\r\n/g, "\n")
+        .replace(/Section\s+[A-Za-z0-9]+:.*$/gim, "")
+        .replace(/Directions:[\s\S]*?(?=(?:^|\n)\s*\d{1,3}[\.\)]\s+)/gi, "")
+        .replace(/(?:^|\n)\s*(\d{1,3})[\.\)]\s+/g, "\n__QSTART__$1__ ");
+
+      const rawBlocks = normalized.split(/\n__QSTART__/).map((b) => b.trim()).filter(Boolean);
+      return rawBlocks
+        .map((blk, idx) => {
+          const m = blk.match(/^(\d{1,3})__\s*([\s\S]*)$/);
+          if (!m) return null;
+          const qNum = m[1];
+          const content = m[2];
+          const marked = content.replace(/(?:^|\s)([A-D])[\.\)]\s+/g, (_match, letter) => `\n__OPT_${letter}__ `);
+          const parts = marked.split(/\n__OPT_[A-D]__\s+/);
+          const rawQuestionPart = clean(parts[0] || "");
+          const labelsFound = Array.from(marked.matchAll(/__OPT_([A-D])__/g)).map((x) => x[1]);
+          const extractedOpts = [];
+          labelsFound.forEach((lbl, i) => {
+            const optText = stripInlineAnswerText(clean(parts[i + 1] || ""));
+            if (optText) extractedOpts.push({ label: lbl, text: optText });
+          });
+          if (extractedOpts.length < 2) return null;
+          const questionText = `${qNum}. ${rawQuestionPart}`;
+          const baseId = Date.now() + idx * 100 + Math.floor(Math.random() * 90);
+          const detectedCorrect = answerKeyMap.get(Number(qNum)) || null;
+          const hasMatchingOpt = detectedCorrect ? extractedOpts.some((o) => o.label === detectedCorrect) : false;
+          const options = extractedOpts.map((opt, oIdx) => ({
+            id: baseId + oIdx + 1,
+            label: opt.label,
+            text: opt.text,
+            isCorrect: hasMatchingOpt ? opt.label === detectedCorrect : oIdx === 0
+          }));
+          return { id: baseId, text: questionText, points: 1, options, _autoAnswerMatched: hasMatchingOpt };
+        })
+        .filter(Boolean);
+    }
+
+    async function handlePdfUpload(inputEl) {
+      const file = inputEl.files?.[0];
+      const examId = Number(document.getElementById("pdfExamSelect")?.value || selectedAdminExamId);
+      const pdfPts = Math.max(1, Number(document.getElementById("pdfDefaultPoints")?.value) || pdfDefaultPointsDraft || 1);
+      pdfDefaultPointsDraft = pdfPts;
+      if (!file || !examId) return;
+
+      try {
+        const pdfjsLib = window.pdfjsLib || window["pdfjs-dist/build/pdf"];
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let combinedText = "";
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          const content = await page.getTextContent();
+          const linesMap = new Map();
+          content.items.forEach((item) => {
+            const y = Math.round(item.transform[5]);
+            if (!linesMap.has(y)) linesMap.set(y, []);
+            linesMap.get(y).push(item.str);
+          });
+          const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+          combinedText += "\n" + sortedYs.map((y) => linesMap.get(y).join(" ")).join("\n");
+        }
+
+        const answerKeyMap = extractAnswerKeyFromPdfText(combinedText);
+        let autoMatchedCount = 0;
+
+        const parsedQuestions = parseSchoolExamText(combinedText, answerKeyMap).map((q) => {
+          if (q._autoAnswerMatched) autoMatchedCount += 1;
+          const { _autoAnswerMatched, ...cleanQuestion } = q;
+          const correctLabel = cleanQuestion.options.find((o) => o.isCorrect)?.label || "A";
+          const byLabel = Object.fromEntries(cleanQuestion.options.map((o) => [o.label, o.text]));
+
+          if (backendOnline) {
+            apiFetch(`/exams/${examId}/questions`, {
+              method: "POST",
+              body: JSON.stringify({
+                text: cleanQuestion.text,
+                option_a: byLabel.A || "",
+                option_b: byLabel.B || "",
+                option_c: byLabel.C || "",
+                option_d: byLabel.D || "",
+                correct_label: correctLabel,
+                points: pdfPts,
+                image_url: ""
+              })
+            }).catch(() => {});
+          }
+
+          return { ...cleanQuestion, imageUrl: "", points: pdfPts };
+        });
+
+        if (parsedQuestions.length === 0) {
+          adminMsg = "No valid questions found in PDF.";
+          render();
+          return;
+        }
+
+        exams = exams.map((ex) =>
+          ex.id === examId ? { ...ex, questions: [...ex.questions, ...parsedQuestions] } : ex
+        );
+        selectedAdminExamId = examId;
+        adminMsg = `Imported ${parsedQuestions.length} questions from PDF • Auto-matched answers: ${autoMatchedCount}/${parsedQuestions.length}!`;
+        persistLocal();
+        syncExamsToCloud();
+        render();
+      } catch (err) {
+        adminMsg = "Error reading PDF: " + err.message;
+        render();
+      }
+    }
+
+    function exportExamsBackupJson() {
+      const payload = { exportedAt: new Date().toISOString(), exams };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "exams_backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      adminMsg = "All exams & questions exported to exams_backup.json!";
+      render();
+    }
+
+    function parseImportedExamsJson(rawText) {
+      const parsed = JSON.parse(rawText);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.exams) ? parsed.exams : null;
+      if (!list) throw new Error("Invalid JSON format.");
+      return list;
+    }
+
+    function handleImportExamsJson(inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const imported = parseImportedExamsJson(String(ev.target?.result || ""));
+          exams = [...imported, ...exams];
+          adminMsg = `Imported ${imported.length} exam(s) from JSON backup!`;
+          persistLocal();
+          syncExamsToCloud();
+          render();
+        } catch (err) {
+          adminMsg = `JSON import failed: ${err.message}`;
+          render();
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function formatExamDateTime(value) {
+      if (!value) return "—";
+      const d = new Date(Number(value));
+      return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    }
+
+    function formatExamDuration(seconds) {
+      const n = Math.max(0, Number(seconds) || 0);
+      const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), sec = n % 60;
+      return h ? `${h}h ${m}m ${sec}s` : `${m}m ${sec}s`;
+    }
+
+    function renderAdminDashboard(root) {
+      if (exams.length > 0 && !exams.some((e) => e.id === Number(selectedAdminExamId))) {
+        selectedAdminExamId = exams[0].id;
+      }
+      const activeEx = exams.find((e) => e.id === Number(selectedAdminExamId)) || exams[0] || null;
+      const examOptionsHtml = exams
+        .map(
+          (ex) =>
+            `<option value="${ex.id}" ${activeEx && ex.id === activeEx.id ? "selected" : ""}>${escapeHtml(ex.title)} (${ex.questions.length} questions)</option>`
+        )
+        .join("");
+
+      root.innerHTML = `
+        ${
+          adminMsg
+            ? `<div class="card" style="background:#dcfce7;border-color:#86efac;color:#166534;display:flex;justify-content:space-between;align-items:center;">
+                <span>${escapeHtml(adminMsg)}</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="clearAdminMsg()">x</button>
+              </div>`
+            : ""
+        }
+
+        <div class="grid-4">
+          <form class="card" onsubmit="onCreateExam(event)">
+            <h3 style="margin-top:0;">1. Create Exam</h3>
+            <label>Exam Title</label>
+            <input id="newExamTitle" placeholder="e.g., Grade 12 Physics" required />
+            <label>Subject</label>
+            <input id="newExamSubject" placeholder="e.g., Physics / Geography" required />
+            <label>Student Stream / Track</label>
+            <select id="newExamTrack">
+              <option value="All">All Students (Natural & Social)</option>
+              <option value="Natural">Natural Science Only</option>
+              <option value="Social">Social Science Only</option>
+            </select>
+            <label>Duration (Minutes)</label>
+            <input id="newExamDuration" type="number" min="1" value="30" required />
+            <label>Exam Opens (Optional)</label>
+            <input id="newExamStartAt" type="datetime-local" />
+            <label>Exam Closes (Optional)</label>
+            <input id="newExamEndAt" type="datetime-local" />
+            <small style="display:block;color:#64748b;margin:-8px 0 12px;">Leave both blank to make the exam available immediately.</small>
+            <label>Quiz Password (Optional)</label>
+            <input id="newExamQuizPassword" type="text" placeholder="Leave blank for open access" />
+            <label>Exam Instructions (Optional)</label>
+            <textarea id="newExamInstructions" rows="2"></textarea>
+            <button type="submit" class="btn" style="width:100%;">Create Exam</button>
+          </form>
+
+          <div class="card">
+            <h3 style="margin-top:0;">2. Bulk Upload via CSV</h3>
+            <label>Select Exam</label>
+            <select id="csvExamSelect">${examOptionsHtml}</select>
+            <label>Points per Question (Default)</label>
+            <input id="csvDefaultPoints" type="number" min="1" value="${csvDefaultPointsDraft}" onchange="csvDefaultPointsDraft = Math.max(1, Number(this.value) || 1)" />
+            <label>Choose CSV File (.csv)</label>
+            <input type="file" accept=".csv,text/csv" onchange="handleCsvUpload(this)" />
+            <button type="button" class="btn btn-outline" style="width:100%;font-size:13px;" onclick="downloadSampleCsv()">Download Sample CSV</button>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">3. Import Questions from PDF</h3>
+            <label>Select Exam</label>
+            <select id="pdfExamSelect">${examOptionsHtml}</select>
+            <label>Points per Question</label>
+            <input id="pdfDefaultPoints" type="number" min="1" value="${pdfDefaultPointsDraft}" onchange="pdfDefaultPointsDraft = Math.max(1, Number(this.value) || 1)" />
+            <label>Choose PDF File (.pdf)</label>
+            <input type="file" accept="application/pdf,.pdf" onchange="handlePdfUpload(this)" />
+          </div>
+
+          <form class="card" onsubmit="onAddSingleQuestion(event)">
+            <h3 style="margin-top:0;">4. Add Single Question</h3>
+            <label>Select Exam</label>
+            <select id="singleQExamSelect" onchange="onAdminSelectChange(this.value)">${examOptionsHtml}</select>
+            <label>Question Text</label>
+            <input id="singleQText" placeholder="Enter question..." required />
+            <label>Optional Question Image (URL, File, or Paste Screenshot Ctrl+V)</label>
+            <input id="singleQImageUrl" placeholder="Paste screenshot (Ctrl+V) or Image URL" value="${escapeHtml(draftQuestionImageUrl)}" oninput="draftQuestionImageUrl = this.value; updateQuestionImagePreview();" onpaste="handleQuestionImagePaste(event)" style="margin-bottom:6px;" />
+            <input type="file" accept="image/*" style="margin-top:0;margin-bottom:8px;" onchange="onDraftQuestionFile(this)" />
+            <div id="draftQuestionImagePreviewBox" style="${draftQuestionImageUrl ? "margin-bottom:12px;" : "display:none;margin-bottom:12px;"}">
+              <img id="draftQuestionImagePreviewImg" src="${draftQuestionImageUrl ? escapeHtml(draftQuestionImageUrl) : ""}" alt="Question preview" style="max-width:100%;max-height:150px;border-radius:6px;border:1px solid #cbd5e1;display:block;" />
+              ${draftQuestionImageUrl ? `<button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;color:#991b1b;border-color:#fca5a5;" onclick="clearDraftQuestionImage()">Remove Image</button>` : ""}
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <input id="optA" placeholder="Option A" required />
+              <input id="optB" placeholder="Option B" required />
+              <input id="optC" placeholder="Option C" required />
+              <input id="optD" placeholder="Option D" required />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div>
+                <label>Correct Answer</label>
+                <select id="qCorrect">
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+              <div>
+                <label>Points</label>
+                <input id="qPoints" type="number" min="1" value="1" required />
+              </div>
+            </div>
+            <button type="submit" class="btn" style="width:100%;">Add Question</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3 style="margin:0;">Registered Students List (User ID & Full Name)</h3>
+              <p style="color:#64748b;font-size:13px;margin:4px 0 0;">
+                Add students one by one or upload a CSV (<code>user_id,full_name,track</code>).
+              </p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="downloadSampleRosterCsv()">Sample Student CSV</button>
+              <label class="btn btn-sm" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;">
+                Upload Students CSV
+                <input type="file" accept=".csv,text/csv" style="display:none;" onchange="handleStudentRosterCsvUpload(this)" />
+              </label>
+              ${
+                studentRoster.length > 0
+                  ? `<button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onClearStudentRoster()">Clear All (${studentRoster.length})</button>`
+                  : ""
+              }
+            </div>
+          </div>
+
+          <form onsubmit="onAddRosterStudent(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:12px;">
+            <div>
+              <label>User ID</label>
+              <input id="rosterStudentId" placeholder="e.g., STU1002" style="margin-bottom:0;" required />
+            </div>
+            <div>
+              <label>Full Name</label>
+              <input id="rosterStudentName" placeholder="e.g., Mekdes Abebe" style="margin-bottom:0;" required />
+            </div>
+            <div>
+              <label>Stream / Track</label>
+              <select id="rosterStudentTrack" style="margin-bottom:0;">
+                <option value="Natural">Natural</option>
+                <option value="Social">Social</option>
+                <option value="All">All</option>
+              </select>
+            </div>
+            <div>
+              <button type="submit" class="btn" style="width:100%;">Add / Update Student</button>
+            </div>
+          </form>
+
+          ${
+            studentRoster.length === 0
+              ? `<p style="color:#64748b;margin-top:12px;margin-bottom:0;">No students in roster yet.</p>`
+              : `<table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>User ID</th>
+                      <th>Full Name</th>
+                      <th>Stream</th>
+                      <th>Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${studentRoster
+                      .map(
+                        (s, i) => `
+                          <tr>
+                            <td>${i + 1}</td>
+                            <td><strong>${escapeHtml(s.id)}</strong></td>
+                            <td>${escapeHtml(s.fullName)}</td>
+                            <td><span class="badge badge-ok">${escapeHtml(s.track || "All")}</span></td>
+                            <td><button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onDeleteRosterStudent(${i})">x</button></td>
+                          </tr>
+                        `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>`
+          }
+        </div>
+
+        <div class="card" style="border:1px solid #93c5fd;background:#eff6ff;">
+          <h3 style="margin-top:0;">Individual Student Extra Examination Time</h3>
+          <p style="color:#475569;font-size:13px;margin-top:0;">Select one registered student, choose the exam, and set the total extra minutes for that student. Other students' exam timers remain unchanged.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;">
+            <div><label>Student</label><select id="extraTimeStudent" style="margin-bottom:0;">${studentRoster.map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.fullName)} (${escapeHtml(st.id)})</option>`).join("")}</select></div>
+            <div><label>Exam</label><select id="extraTimeExam" style="margin-bottom:0;">${exams.map((ex) => `<option value="${ex.id}">${escapeHtml(ex.title)}</option>`).join("")}</select></div>
+            <div><label>Total Extra Time (Minutes)</label><input id="extraTimeMinutes" type="number" min="1" max="600" value="10" style="margin-bottom:0;" /></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn" onclick="saveIndividualExtraTime()">Save Extra Time</button><button type="button" class="btn btn-outline" onclick="resetIndividualExtraTime()">Reset Override</button></div>
+          </div>
+          <p style="color:#64748b;font-size:12px;margin-bottom:0;">${firebaseReady ? "Cloud sync is connected. Changes can reach the selected student's active exam in real time." : "Firebase is not connected: changes are stored only in this browser and cannot reach students on other devices."}</p>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">4b. Paste Screenshot / Add Image to Existing Question</h3>
+          <p style="color:#64748b;font-size:13px;margin-top:0;">
+            Select an already uploaded question below, paste a screenshot (<strong>Ctrl+V</strong>) or choose an image file, and click <strong>Save Image to Question</strong>.
+          </p>
+          ${
+            activeEx && activeEx.questions.length > 0
+              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start;">
+                  <div>
+                    <label>Target Question</label>
+                    <select id="existingQImgSelect" onchange="onExistingQuestionImageSelect(this.value)">
+                      ${activeEx.questions
+                        .map(
+                          (q, idx) =>
+                            `<option value="${q.id}">${idx + 1}. ${escapeHtml(q.text.slice(0, 75))}${q.text.length > 75 ? "..." : ""} ${q.imageUrl ? "[Has Image]" : ""}</option>`
+                        )
+                        .join("")}
+                    </select>
+                    <label>Image File</label>
+                    <input type="file" accept="image/*" style="margin-bottom:0;" onchange="onExistingQuestionImageFile(this)" />
+                  </div>
+                  <div>
+                    <label>Paste Screenshot (Ctrl+V) or Image URL</label>
+                    <input id="existingQImgInput" placeholder="Click here and press Ctrl+V to paste screenshot..." oninput="syncExistingQPreviewFromInput()" onpaste="handleExistingQuestionImagePaste(event)" />
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-sm" onclick="onSaveExistingQuestionImage(${activeEx.id})">Save Image to Question</button>
+                      <button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onRemoveExistingQuestionImage(${activeEx.id})">Remove Question Image</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label>Selected Question Image Preview</label>
+                    <div style="padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;min-height:110px;display:flex;align-items:center;justify-content:center;">
+                      <img id="existingQImgPreview" src="${escapeHtml(activeEx.questions[0]?.imageUrl || "")}" alt="Existing question image preview" style="max-width:100%;max-height:150px;border-radius:6px;${activeEx.questions[0]?.imageUrl ? "display:block;" : "display:none;"}" />
+                      <span id="existingQImgEmptyText" style="color:#64748b;font-size:13px;${activeEx.questions[0]?.imageUrl ? "display:none;" : ""}">No image on this question yet. Paste screenshot (Ctrl+V) or pick file.</span>
+                    </div>
+                  </div>
+                </div>`
+              : `<p style="color:#64748b;margin-bottom:0;">Select an exam that has uploaded questions first.</p>`
+          }
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">5. Questions, Points, Time & Quiz Password Editor</h3>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            <select style="width:auto;min-width:240px;margin:0;" onchange="onAdminSelectChange(this.value)">${examOptionsHtml}</select>
+            <button type="button" class="btn btn-sm ${randomizeQuestions ? "btn-success" : "btn-outline"}" onclick="toggleRandomizeQuestions()">
+              ${randomizeQuestions ? "Unrandomize Questions" : "Randomize Questions"}
+            </button>
+
+          </div>
+
+          ${
+            activeEx
+              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:14px;">
+                  <div>
+                    <label style="margin:0 0 4px;font-weight:600;display:block;">Time Limit & Add Time (Minutes):</label>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <input id="timeLimitInput_${activeEx.id}" type="number" min="1" value="${activeEx.durationMinutes}" style="width:85px;margin:0;" />
+                      <button type="button" class="btn btn-sm" onclick="onUpdateExamTimeLimit(${activeEx.id})">Save Time</button>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="onAddExamMinutes(${activeEx.id}, 5)">+5m</button>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="onAddExamMinutes(${activeEx.id}, 10)">+10m</button>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="onAddExamMinutes(${activeEx.id}, -5)">-5m</button>
+                    </div>
+                  </div>
+                  <div style="grid-column:1/-1;border-top:1px solid #cbd5e1;padding-top:12px;">
+                    <label style="margin:0 0 4px;font-weight:700;display:block;">Exam Availability Schedule</label>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:end;">
+                      <div><label>Opening Date & Time</label><input id="examStartAt_${activeEx.id}" type="datetime-local" value="${timestampToDateTimeLocal(activeEx.scheduledStartAt)}" style="margin:0;" /></div>
+                      <div><label>Closing Date & Time</label><input id="examEndAt_${activeEx.id}" type="datetime-local" value="${timestampToDateTimeLocal(activeEx.scheduledEndAt)}" style="margin:0;" /></div>
+                      <div><button type="button" class="btn btn-sm" style="width:100%;" onclick="onSaveExamSchedule(${activeEx.id})">Save Exam Schedule</button></div>
+                    </div>
+                    <small style="display:block;color:#64748b;margin-top:6px;">${activeEx.scheduledStartAt || activeEx.scheduledEndAt ? `Current schedule: ${activeEx.scheduledStartAt ? new Date(activeEx.scheduledStartAt).toLocaleString() : "Immediately"} – ${activeEx.scheduledEndAt ? new Date(activeEx.scheduledEndAt).toLocaleString() : "No closing time"}` : "No schedule set: this exam remains available at all times."}</small>
+                  </div>
+                  <div>
+                    <label style="margin:0 0 4px;font-weight:600;display:block;">Quiz Password:</label>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <input id="quizPassInput_${activeEx.id}" type="text" value="${escapeHtml(activeEx.quizPassword || "")}" placeholder="No password (open)" style="margin:0;" />
+                      <button type="button" class="btn btn-sm" onclick="onUpdateQuizPassword(${activeEx.id})">Save Password</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label style="margin:0 0 4px;font-weight:600;display:block;">Set All Questions Points:</label>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <input id="bulkPtsInput_${activeEx.id}" type="number" min="1" value="1" style="width:85px;margin:0;" />
+                      <button type="button" class="btn btn-sm" onclick="onApplyBulkQuestionPoints(${activeEx.id})">Apply to All</button>
+                    </div>
+                  </div>
+                </div>`
+              : ""
+          }
+
+          ${
+            !activeEx || activeEx.questions.length === 0
+              ? `<p style="color:#64748b;margin-top:12px;">No questions added to this exam yet.</p>`
+              : `<table>
+                  <thead>
+                    <tr>
+                      <th style="width:40%;">Question</th>
+                      <th style="width:28%;">Options</th>
+                      <th style="width:10%;">Correct</th>
+                      <th style="width:14%;">Points</th>
+                      <th style="width:8%;">Delete</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${activeEx.questions
+                      .map((q, idx) => {
+                        const currentCorrect = q.options.find((o) => o.isCorrect)?.label || "A";
+                        return `
+                          <tr>
+                            <td>
+  <div><strong>${idx + 1}.</strong> ${escapeHtml(q.text)}</div>
+  ${q.imageUrl ? `<img src="${escapeHtml(q.imageUrl)}" alt="Question ${idx + 1} image" style="max-width:220px;max-height:120px;margin-top:6px;border-radius:6px;border:1px solid #cbd5e1;display:block;" />` : ""}
+</td>
+                            <td>
+                              <div class="admin-options-list">
+                                ${q.options.map((opt) => `<div><strong>${escapeHtml(opt.label)}:</strong> ${escapeHtml(opt.text)}</div>`).join("")}
+                              </div>
+                            </td>
+                            <td><span class="badge badge-ok">${escapeHtml(currentCorrect)}</span></td>
+                            <td>
+                              <div style="display:flex;align-items:center;gap:4px;">
+                                <input id="qPtsInput_${q.id}" type="number" min="1" value="${q.points}" style="width:58px;padding:4px 6px;margin:0;" />
+                                <button type="button" class="btn btn-outline btn-sm" onclick="onUpdateQuestionPoints(${activeEx.id}, ${q.id})">Save</button>
+                              </div>
+                            </td>
+                            <td><button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onDeleteQuestion(${q.id})">x</button></td>
+                          </tr>
+                        `;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>`
+          }
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <h3 style="margin:0;">Manage Created Exams</h3>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportExamsBackupJson()">Export Exams (JSON)</button>
+              <label class="btn btn-sm" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;">
+                Import Exams (JSON)
+                <input type="file" accept="application/json,.json" style="display:none;" onchange="handleImportExamsJson(this)" />
+              </label>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Exam Title</th>
+                <th>Subject</th>
+                <th>Stream</th>
+                <th>Questions</th>
+                <th>Duration</th>
+                <th>Delete Exam</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${exams
+                .map(
+                  (ex) => `
+                    <tr>
+                      <td><strong>${escapeHtml(ex.title)}</strong></td>
+                      <td>${escapeHtml(ex.subject)}</td>
+                      <td><span class="badge badge-ok">${escapeHtml(ex.track || "All")}</span></td>
+                      <td>${ex.questions.length}</td>
+                      <td>${ex.durationMinutes} min</td>
+                      <td><button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onDeleteExam(${ex.id})">Delete</button></td>
+                    </tr>
+                  `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">School Background Image</h3>
+          <p style="color:#64748b;font-size:13px;margin-top:0;">
+            Set a custom background image URL or upload an image file for the portal.
+          </p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end;">
+            <div>
+              <label>Background Image URL</label>
+              <input id="schoolBgUrlInput" value="${escapeHtml(bgUrl)}" placeholder="e.g., school-bg.jpg or https://..." style="margin-bottom:0;" />
+            </div>
+            <div>
+              <label>Upload Image File</label>
+              <input type="file" accept="image/*" style="margin-bottom:0;" onchange="onUploadSchoolBgFile(this)" />
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" onclick="onApplySchoolBgUrl()">Apply Background</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="onResetSchoolBg()">Reset Default</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <h3 style="margin:0;">6. Student Exam Results</h3>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${results.length > 0 ? `<button type="button" class="btn btn-success btn-sm" onclick="downloadResultsCsv()">Download Results (CSV)</button>` : ""}
+            </div>
+          </div>
+          ${
+            results.length === 0
+              ? `<p style="color:#64748b;">No student submissions recorded yet.</p>`
+              : `<table>
+                  <thead>
+                    <tr>
+                      <th>Student ID</th>
+                      <th>Student Name</th>
+                      <th>Exam</th>
+                      <th>Exam Date</th>
+                      <th>Start Time</th>
+                      <th>Submission Time</th>
+                      <th>Time Taken</th>
+                      <th>Score</th>
+                      <th>Tab Switches</th>
+                      <th>Status</th>
+                      <th>Delete</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${results
+                      .map(
+                        (r, i) => `
+                          <tr>
+                            <td>${escapeHtml(r.studentId)}</td>
+                            <td>${escapeHtml(r.studentName)}</td>
+                            <td>${escapeHtml(r.examTitle)}</td>
+                            <td>${escapeHtml(r.examDate || (r.startedAt ? new Date(Number(r.startedAt)).toLocaleDateString() : "—"))}</td>
+                            <td>${escapeHtml(formatExamDateTime(r.startedAt))}</td>
+                            <td>${escapeHtml(formatExamDateTime(r.submittedAt))}</td>
+                            <td>${escapeHtml(formatExamDuration(r.durationSeconds ?? (r.startedAt && r.submittedAt ? Math.floor((Number(r.submittedAt)-Number(r.startedAt))/1000) : 0)))}</td>
+                            <td><strong>${r.score} / ${r.maxScore}</strong></td>
+                            <td>${r.tabSwitches || 0}</td>
+                            <td>${escapeHtml(r.status)}</td>
+                            <td><button type="button" class="btn btn-outline btn-sm" style="color:#991b1b;border-color:#fca5a5;" onclick="onDeleteSingleResult(${i})">x</button></td>
+                          </tr>
+                        `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>`
+          }
+        </div>
+      `;
+    }
+
+
+    function onApplySchoolBgUrl() {
+      const inputEl = document.getElementById("schoolBgUrlInput");
+      const nextUrl = (inputEl?.value || "").trim();
+      bgUrl = nextUrl;
+      applyBackground(bgUrl);
+      adminMsg = nextUrl ? "School background image updated!" : "School background image cleared.";
+      render();
+    }
+
+    function onUploadSchoolBgFile(inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          bgUrl = reader.result;
+          applyBackground(bgUrl);
+          const urlBox = document.getElementById("schoolBgUrlInput");
+          if (urlBox) urlBox.value = bgUrl;
+          adminMsg = "Uploaded school background image!";
+          render();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function onResetSchoolBg() {
+      bgUrl = "school-bg.jpg";
+      applyBackground(bgUrl);
+      adminMsg = "Reset school background image to default (school-bg.jpg).";
+      render();
+    }
+
+    async function onUpdateExamTimeLimit(examId) {
+      const idNum = Number(examId);
+      const inputEl = document.getElementById(`timeLimitInput_${idNum}`);
+      const newMinutes = Math.max(1, Number(inputEl?.value) || 30);
+      if (backendOnline) {
+        try {
+          await apiFetch(`/exams/${idNum}`, {
+            method: "PATCH",
+            body: JSON.stringify({ duration_minutes: newMinutes })
+          });
+        } catch (_err) {}
+      }
+      exams = exams.map((ex) => (ex.id === idNum ? { ...ex, durationMinutes: newMinutes } : ex));
+      adminMsg = `Updated exam time limit to ${newMinutes} minutes.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+
+    function seededRandom(seedStr) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        h ^= seedStr.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return function () {
+        h += 0x6d2b79f5;
+        let t = Math.imul(h ^ (h >>> 15), 1 | h);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function shuffleWithSeed(arr, seedStr) {
+      const copy = [...arr];
+      const rng = seededRandom(seedStr);
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function ensureOriginalQuestionOrder(ex) {
+      if (!ex || !Array.isArray(ex.questions)) return ex;
+      const withOrder = ex.questions.map((q, idx) => ({
+        ...q,
+        _origIdx: typeof q._origIdx === "number" ? q._origIdx : idx,
+        options: (q.options || []).map((opt, oIdx) => ({
+          ...opt,
+          _origOptIdx: typeof opt._origOptIdx === "number" ? opt._origOptIdx : oIdx
+        }))
+      }));
+      withOrder.sort((a, b) => a._origIdx - b._origIdx);
+      return { ...ex, questions: withOrder };
+    }
+
+    function toggleRandomizeQuestions() {
+      randomizeQuestions = !randomizeQuestions;
+      const exId = Number(selectedAdminExamId);
+      exams = exams.map((ex) => {
+        if (ex.id !== exId) return ex;
+        const normalized = ensureOriginalQuestionOrder(ex);
+        if (randomizeQuestions) {
+          const seed = `${ex.id}_${Date.now()}`;
+          return { ...normalized, questions: shuffleWithSeed(normalized.questions, seed) };
+        }
+        return normalized;
+      });
+      adminMsg = randomizeQuestions
+        ? "Randomize Questions: Tartiibni gaaffilee walitti makameera (Randomized)."
+        : "Unrandomize Questions: Tartiibni gaaffilee gara duraatti deebi'eera (Unrandomized).";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    function unrandomizeAllOptionsNow() {
+      randomizeOptions = false;
+      exams = exams.map((ex) => {
+        const normalized = ensureOriginalQuestionOrder(ex);
+        const nextQuestions = normalized.questions.map((q) => {
+          const baseOpts = [...(q.options || [])].sort((a, b) => a._origOptIdx - b._origOptIdx);
+          return {
+            ...q,
+            options: baseOpts.map((opt, oIdx) => ({
+              ...opt,
+              label: OPTION_LABELS[oIdx] || opt.label
+            }))
+          };
+        });
+        return { ...normalized, questions: nextQuestions };
+      });
+      persistLocal();
+      syncExamsToCloud();
+    }
+
+    function toggleRandomizeOptions() {
+      unrandomizeAllOptionsNow();
+      adminMsg = "Options Unrandomized: Tartiibni filannoo A-D gara duraatti deebi'eera (Randomize Option dhiifameera).";
+      render();
+    }
+
+    async function onUpdateQuizPassword(examId) {
+      const idNum = Number(examId);
+      const inputEl = document.getElementById(`quizPassInput_${idNum}`);
+      const nextPass = (inputEl?.value || "").trim();
+      if (backendOnline) {
+        try {
+          await apiFetch(`/exams/${idNum}`, {
+            method: "PATCH",
+            body: JSON.stringify({ quiz_password: nextPass })
+          });
+        } catch (_err) {}
+      }
+      exams = exams.map((ex) => (ex.id === idNum ? { ...ex, quizPassword: nextPass } : ex));
+      adminMsg = nextPass
+        ? `Quiz password updated for exam #${idNum}.`
+        : `Quiz password cleared (open access) for exam #${idNum}.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onAddExamMinutes(examId, extraMinutes = 5) {
+      const idNum = Number(examId);
+      const ex = exams.find((e) => e.id === idNum);
+      if (!ex) return;
+      const addVal = Number(extraMinutes) || 0;
+      const updatedMinutes = Math.max(1, (Number(ex.durationMinutes) || 30) + addVal);
+      if (backendOnline) {
+        try {
+          await apiFetch(`/exams/${idNum}`, {
+            method: "PATCH",
+            body: JSON.stringify({ duration_minutes: updatedMinutes })
+          });
+        } catch (_err) {}
+      }
+      exams = exams.map((item) => (item.id === idNum ? { ...item, durationMinutes: updatedMinutes } : item));
+      adminMsg = `Time updated to ${updatedMinutes} minutes (${addVal >= 0 ? "+" + addVal : addVal} min).`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onUpdateQuestionPoints(examId, questionId) {
+      const exNum = Number(examId);
+      const qNum = Number(questionId);
+      const ptsInput = document.getElementById(`qPtsInput_${qNum}`);
+      const newPts = Math.max(1, Number(ptsInput?.value) || 1);
+      if (backendOnline) {
+        try {
+          await apiFetch(`/questions/${qNum}`, {
+            method: "PATCH",
+            body: JSON.stringify({ points: newPts })
+          });
+        } catch (_err) {}
+      }
+      exams = exams.map((ex) => {
+        if (ex.id !== exNum) return ex;
+        return {
+          ...ex,
+          questions: ex.questions.map((q) => (q.id === qNum ? { ...q, points: newPts } : q))
+        };
+      });
+      adminMsg = `Updated question points to ${newPts} pts.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    function onApplyBulkQuestionPoints(examId) {
+      const exNum = Number(examId);
+      const bulkInput = document.getElementById(`bulkPtsInput_${exNum}`);
+      const pts = Math.max(1, Number(bulkInput?.value) || 1);
+      exams = exams.map((ex) => {
+        if (ex.id !== exNum) return ex;
+        return {
+          ...ex,
+          questions: ex.questions.map((q) => ({ ...q, points: pts }))
+        };
+      });
+      adminMsg = `Set all questions in this exam to ${pts} point(s) each.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    let existingQDraftImageUrl = "";
+
+    function refreshExistingQuestionPreviewUI() {
+      const img = document.getElementById("existingQImgPreview");
+      const emptyTxt = document.getElementById("existingQImgEmptyText");
+      if (!img || !emptyTxt) return;
+      if (existingQDraftImageUrl && existingQDraftImageUrl.trim()) {
+        img.src = existingQDraftImageUrl.trim();
+        img.style.display = "block";
+        emptyTxt.style.display = "none";
+      } else {
+        img.src = "";
+        img.style.display = "none";
+        emptyTxt.style.display = "block";
+      }
+    }
+
+    function onExistingQuestionImageSelect(qIdVal) {
+      const ex = exams.find((e) => e.id === Number(selectedAdminExamId));
+      const q = ex?.questions?.find((item) => Number(item.id) === Number(qIdVal));
+      existingQDraftImageUrl = q?.imageUrl || "";
+      const inp = document.getElementById("existingQImgInput");
+      if (inp) inp.value = existingQDraftImageUrl;
+      refreshExistingQuestionPreviewUI();
+    }
+
+    function syncExistingQPreviewFromInput() {
+      const inp = document.getElementById("existingQImgInput");
+      existingQDraftImageUrl = inp ? inp.value : "";
+      refreshExistingQuestionPreviewUI();
+    }
+
+    function handleExistingQuestionImagePaste(e) {
+      const items = e.clipboardData?.items;
+      if (!items || !items.length) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type && item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          e.preventDefault();
+          const reader = new FileReader();
+          reader.onload = function () {
+            if (typeof reader.result === "string") {
+              existingQDraftImageUrl = reader.result;
+              const inp = document.getElementById("existingQImgInput");
+              if (inp) inp.value = existingQDraftImageUrl;
+              refreshExistingQuestionPreviewUI();
+              adminMsg = "Screenshot pasted! Click 'Save Image to Question' to attach it.";
+              const statusBar = document.querySelector(".card[style*='background:#dcfce7']");
+              if (!statusBar) render();
+            }
+          };
+          reader.readAsDataURL(blob);
+          return;
+        }
+      }
+    }
+
+    function onExistingQuestionImageFile(inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        if (typeof reader.result === "string") {
+          existingQDraftImageUrl = reader.result;
+          const inp = document.getElementById("existingQImgInput");
+          if (inp) inp.value = existingQDraftImageUrl;
+          refreshExistingQuestionPreviewUI();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function onSaveExistingQuestionImage(examId) {
+      const exNum = Number(examId);
+      const qSelect = document.getElementById("existingQImgSelect");
+      const qNum = Number(qSelect?.value);
+      const inp = document.getElementById("existingQImgInput");
+      const finalImg = (inp ? inp.value : existingQDraftImageUrl || "").trim();
+      if (!qNum) return;
+
+      exams = exams.map((ex) => {
+        if (ex.id !== exNum) return ex;
+        return {
+          ...ex,
+          questions: ex.questions.map((q) => (Number(q.id) === qNum ? { ...q, imageUrl: finalImg } : q))
+        };
+      });
+      existingQDraftImageUrl = finalImg;
+      adminMsg = finalImg ? `Image saved onto Question #${qNum}!` : `Image cleared from Question #${qNum}.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    function onRemoveExistingQuestionImage(examId) {
+      const exNum = Number(examId);
+      const qSelect = document.getElementById("existingQImgSelect");
+      const qNum = Number(qSelect?.value);
+      if (!qNum) return;
+
+      exams = exams.map((ex) => {
+        if (ex.id !== exNum) return ex;
+        return {
+          ...ex,
+          questions: ex.questions.map((q) => (Number(q.id) === qNum ? { ...q, imageUrl: "" } : q))
+        };
+      });
+      existingQDraftImageUrl = "";
+      adminMsg = `Removed image from Question #${qNum}.`;
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    function clearAdminMsg() { adminMsg = ""; render(); }
+    function onAdminSelectChange(val) { selectedAdminExamId = Number(val); render(); }
+    function updateQuestionImagePreview() {
+      const box = document.getElementById("draftQuestionImagePreviewBox");
+      const img = document.getElementById("draftQuestionImagePreviewImg");
+      if (!box || !img) return;
+      if (draftQuestionImageUrl && draftQuestionImageUrl.trim()) {
+        img.src = draftQuestionImageUrl.trim();
+        box.style.display = "block";
+      } else {
+        img.src = "";
+        box.style.display = "none";
+      }
+    }
+
+    function clearDraftQuestionImage() {
+      draftQuestionImageUrl = "";
+      const urlBox = document.getElementById("singleQImageUrl");
+      if (urlBox) urlBox.value = "";
+      updateQuestionImagePreview();
+      render();
+    }
+
+    function handleQuestionImagePaste(e) {
+      if (!user || user.role !== "admin" || isStudentTakingExam()) return;
+      const items = e.clipboardData?.items;
+      if (!items || !items.length) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type && item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          e.preventDefault();
+          const reader = new FileReader();
+          reader.onload = function () {
+            if (typeof reader.result === "string") {
+              draftQuestionImageUrl = reader.result;
+              const urlBox = document.getElementById("singleQImageUrl");
+              if (urlBox) urlBox.value = draftQuestionImageUrl;
+              updateQuestionImagePreview();
+              adminMsg = "Screenshot pasted into question image!";
+              render();
+            }
+          };
+          reader.readAsDataURL(blob);
+          return;
+        }
+      }
+    }
+
+    function onDraftQuestionFile(inputEl) {
+      const f = inputEl.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          draftQuestionImageUrl = reader.result;
+          const urlBox = document.getElementById("singleQImageUrl");
+          if (urlBox) urlBox.value = draftQuestionImageUrl;
+          updateQuestionImagePreview();
+        }
+      };
+      reader.readAsDataURL(f);
+    }
+
+    // Exam availability is controlled by the administrator's local date/time.
+    function getExamScheduleState(exam, now = Date.now()) {
+      const start = Number(exam?.scheduledStartAt) || 0;
+      const end = Number(exam?.scheduledEndAt) || 0;
+      if (start && now < start) return { state: "upcoming", label: "Not Started", message: `This examination opens on ${new Date(start).toLocaleString()}.` };
+      if (end && now > end) return { state: "closed", label: "Closed", message: `This examination closed on ${new Date(end).toLocaleString()}.` };
+      if (start || end) return { state: "open", label: "Open Now", message: "" };
+      return { state: "open", label: "Available", message: "" };
+    }
+
+    function dateTimeLocalToTimestamp(value) {
+      if (!value) return 0;
+      const parsed = new Date(value).getTime();
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function timestampToDateTimeLocal(value) {
+      const n = Number(value) || 0;
+      if (!n) return "";
+      const d = new Date(n);
+      const pad = (v) => String(v).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    async function onSaveExamSchedule(examId) {
+      const idNum = Number(examId);
+      const startValue = document.getElementById(`examStartAt_${idNum}`)?.value || "";
+      const endValue = document.getElementById(`examEndAt_${idNum}`)?.value || "";
+      const scheduledStartAt = dateTimeLocalToTimestamp(startValue);
+      const scheduledEndAt = dateTimeLocalToTimestamp(endValue);
+      if (startValue && !scheduledStartAt) { adminMsg = "Please enter a valid examination start date and time."; render(); return; }
+      if (endValue && !scheduledEndAt) { adminMsg = "Please enter a valid examination closing date and time."; render(); return; }
+      if (scheduledStartAt && scheduledEndAt && scheduledEndAt <= scheduledStartAt) {
+        adminMsg = "The closing date and time must be later than the opening date and time."; render(); return;
+      }
+      try {
+        await apiFetch(`/exams/${idNum}`, {
+          method: "PATCH",
+          body: JSON.stringify({ scheduled_start_at: scheduledStartAt, scheduled_end_at: scheduledEndAt })
+        });
+        backendOnline = true;
+      } catch (err) {
+        if (backendOnline) { adminMsg = "Could not save the exam schedule: " + (err?.message || err); render(); return; }
+      }
+      exams = exams.map((ex) => ex.id === idNum ? { ...ex, scheduledStartAt, scheduledEndAt } : ex);
+      adminMsg = scheduledStartAt || scheduledEndAt
+        ? "Exam availability schedule saved. Students can open it only during the allowed period."
+        : "Exam schedule cleared. This exam is available without a time restriction.";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onCreateExam(e) {
+      e.preventDefault();
+      const title = document.getElementById("newExamTitle").value.trim();
+      const subject = document.getElementById("newExamSubject").value.trim();
+      const track = document.getElementById("newExamTrack").value;
+      const duration = Math.max(1, Number(document.getElementById("newExamDuration").value) || 30);
+      const quizPassword = document.getElementById("newExamQuizPassword")?.value.trim() || "";
+      const instructions = document.getElementById("newExamInstructions")?.value.trim() || "";
+      const scheduledStartAt = dateTimeLocalToTimestamp(document.getElementById("newExamStartAt")?.value || "");
+      const scheduledEndAt = dateTimeLocalToTimestamp(document.getElementById("newExamEndAt")?.value || "");
+      if (!title || !subject) return;
+      if (scheduledStartAt && scheduledEndAt && scheduledEndAt <= scheduledStartAt) {
+        adminMsg = "The closing date and time must be later than the opening date and time.";
+        render(); return;
+      }
+
+      let newId = Date.now();
+      try {
+        const createdApi = await apiFetch("/exams", {
+          method: "POST",
+          body: JSON.stringify({ title, subject, track, duration_minutes: duration, quiz_password: quizPassword, instructions, scheduled_start_at: scheduledStartAt, scheduled_end_at: scheduledEndAt })
+        });
+        backendOnline = true;
+        if (createdApi?.id) newId = createdApi.id;
+      } catch (_err) {}
+
+      const created = {
+        id: newId,
+        title,
+        subject,
+        track,
+        durationMinutes: duration,
+        passingScore: 50,
+        quizPassword,
+        instructions,
+        scheduledStartAt,
+        scheduledEndAt,
+        questions: []
+      };
+      exams = [created, ...exams];
+      selectedAdminExamId = created.id;
+      adminMsg = "New exam created successfully!";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onAddSingleQuestion(e) {
+      e.preventDefault();
+      const examId = Number(document.getElementById("singleQExamSelect")?.value || selectedAdminExamId);
+      const ex = exams.find((x) => x.id === examId);
+      if (!ex) return;
+      const qText = stripInlineAnswerText(document.getElementById("singleQText").value.trim());
+      const imgUrl = document.getElementById("singleQImageUrl").value.trim();
+      const optA = stripInlineAnswerText(document.getElementById("optA").value.trim());
+      const optB = stripInlineAnswerText(document.getElementById("optB").value.trim());
+      const optC = stripInlineAnswerText(document.getElementById("optC").value.trim());
+      const optD = stripInlineAnswerText(document.getElementById("optD").value.trim());
+      const correct = document.getElementById("qCorrect").value;
+      const pts = Math.max(1, Number(document.getElementById("qPoints").value) || 1);
+
+      let qId = Date.now();
+      try {
+        const resApi = await apiFetch(`/exams/${examId}/questions`, {
+          method: "POST",
+          body: JSON.stringify({
+            text: qText,
+            option_a: optA,
+            option_b: optB,
+            option_c: optC,
+            option_d: optD,
+            correct_label: correct,
+            points: pts,
+            image_url: imgUrl
+          })
+        });
+        backendOnline = true;
+        if (resApi?.id) qId = resApi.id;
+      } catch (_err) {}
+
+      const newQ = {
+        id: qId,
+        text: qText,
+        imageUrl: imgUrl,
+        points: pts,
+        options: [
+          { id: qId * 10 + 1, label: "A", text: optA, isCorrect: correct === "A" },
+          { id: qId * 10 + 2, label: "B", text: optB, isCorrect: correct === "B" },
+          { id: qId * 10 + 3, label: "C", text: optC, isCorrect: correct === "C" },
+          { id: qId * 10 + 4, label: "D", text: optD, isCorrect: correct === "D" }
+        ]
+      };
+      exams = exams.map((item) => (item.id === examId ? { ...item, questions: [...item.questions, newQ] } : item));
+      selectedAdminExamId = examId;
+      draftQuestionImageUrl = "";
+      adminMsg = "Question added to exam!";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onDeleteQuestion(questionId) {
+      try {
+        await apiFetch(`/questions/${questionId}`, { method: "DELETE" });
+      } catch (_err) {}
+      exams = exams.map((ex) =>
+        ex.id === Number(selectedAdminExamId) ? { ...ex, questions: ex.questions.filter((q) => q.id !== questionId) } : ex
+      );
+      adminMsg = "Question deleted from exam.";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    async function onDeleteExam(examId) {
+      try {
+        await apiFetch(`/exams/${examId}`, { method: "DELETE" });
+      } catch (_err) {}
+      exams = exams.filter((ex) => ex.id !== Number(examId));
+      adminMsg = "Exam deleted.";
+      persistLocal();
+      syncExamsToCloud();
+      render();
+    }
+
+    function downloadResultsCsv() {
+      const headers = ["Student ID", "Student Name", "Exam", "Exam Date", "Start Time", "Submission Time", "Time Taken", "Score", "Max Score", "Tab Switches", "Status"];
+      const rows = results.map((r) =>
+        [r.studentId, r.studentName, r.examTitle, r.examDate || (r.startedAt ? new Date(Number(r.startedAt)).toLocaleDateString() : ""), formatExamDateTime(r.startedAt), formatExamDateTime(r.submittedAt), formatExamDuration(r.durationSeconds), r.score, r.maxScore, r.tabSwitches || 0, r.status].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")
+      );
+      const csvContent = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "student_exam_results.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function onDeleteSingleResult(idx) {
+      const target = results[idx];
+      if (target?.id) {
+        try {
+          await apiFetch(`/results/${target.id}`, { method: "DELETE" });
+        } catch (_err) {}
+      }
+      results = results.filter((_, i) => i !== idx);
+      adminMsg = "Result deleted.";
+      persistLocal();
+      deleteSingleResultInCloud(target);
+      render();
+    }
+
+    function hasAlreadyTakenExam(examId) {
+      const key = `${String(user?.id || "").toUpperCase()}::${examId}`;
+      return completedAttempts.includes(key);
+    }
+
+    function formatTime(s) {
+      const safe = Math.max(0, s);
+      const m = Math.floor(safe / 60);
+      const rem = safe % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function ensureVisibilityListener() {
+      if (!visibilityListenerAttached) {
+        visibilityListenerAttached = true;
+        document.addEventListener("visibilitychange", function () {
+          if (!isStudentTakingExam()) return;
+          if (document.hidden) handleExamAwayEvent("Warning: Tab hidden or window minimized!");
+          else document.querySelectorAll(".exam-locked").forEach((el) => el.classList.remove("exam-screen-blur"));
+        });
+      }
+      if (!blurListenerAttached) {
+        blurListenerAttached = true;
+        window.addEventListener("blur", function () {
+          if (!isStudentTakingExam()) return;
+          handleExamAwayEvent("Warning: Exam window lost focus!");
+        });
+        window.addEventListener("focus", function () {
+          if (!isStudentTakingExam()) return;
+          document.querySelectorAll(".exam-locked").forEach((el) => el.classList.remove("exam-screen-blur"));
+        });
+      }
+    }
+
+    function requestStartStudentExam(examId) {
+      examStartNotice = "";
+      try {
+        const ex = exams.find((e) => Number(e.id) === Number(examId));
+        if (!ex) {
+          examStartNotice = "Selected exam was not found.";
+          render();
+          return;
+        }
+
+        const schedule = getExamScheduleState(ex);
+        if (schedule.state !== "open") {
+          examStartNotice = schedule.message;
+          render();
+          return;
+        }
+
+        if (!hasStudentChangedPassword(user?.id)) {
+          examStartNotice = "Please change your password first, then click 'Start Exam'.";
+          passwordChangeError = "You must change your default password before starting any exam.";
+          render();
+          const el = document.getElementById("changePasswordCard");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+
+        if (hasAlreadyTakenExam(ex.id)) {
+          examStartNotice = "You have already completed this exam. Retakes are not allowed.";
+          render();
+          return;
+        }
+
+        if (!Array.isArray(ex.questions) || ex.questions.length === 0) {
+          examStartNotice = "This exam has no questions yet.";
+          render();
+          return;
+        }
+
+        if (ex.quizPassword && String(ex.quizPassword).trim().length > 0) {
+          quizUnlockExamId = ex.id;
+          quizUnlockError = "";
+          render();
+          return;
+        }
+
+        launchExamSession(ex);
+      } catch (err) {
+        examStartNotice = "Error starting exam: " + (err?.message || err);
+        render();
+      }
+    }
+
+    function onVerifyQuizPassword(e, examId) {
+      e.preventDefault();
+      const ex = exams.find((x) => x.id === Number(examId));
+      const entered = document.getElementById("quizUnlockPassInput")?.value ?? "";
+      if (!ex) return;
+      if (entered !== String(ex.quizPassword || "")) {
+        quizUnlockError = "Incorrect quiz password!";
+        render();
+        return;
+      }
+      const schedule = getExamScheduleState(ex);
+      if (schedule.state !== "open") {
+        quizUnlockExamId = null;
+        quizUnlockError = "";
+        examStartNotice = schedule.message;
+        render();
+        return;
+      }
+      quizUnlockExamId = null;
+      quizUnlockError = "";
+      launchExamSession(ex);
+    }
+
+    function cancelQuizPasswordPrompt() {
+      quizUnlockExamId = null;
+      quizUnlockError = "";
+      render();
+    }
+
+    function launchExamSession(ex) {
+      const schedule = getExamScheduleState(ex);
+      if (schedule.state !== "open") {
+        examStartNotice = schedule.message;
+        render();
+        return;
+      }
+      ensureVisibilityListener();
+      enterExamFullscreen();
+
+      const savedDraft = loadExamDraftState(user?.id, ex.id);
+
+      const seedBase = `${user?.id || "STU"}_${ex.id}`;
+      const mappedQuestions = ex.questions.map((q, qIdx) => {
+        const baseOpts = q.options.map((opt, i) => ({
+          ...opt,
+          text: stripInlineAnswerText(opt.text),
+          displayLabel: opt.label || OPTION_LABELS[i]
+        }));
+        const finalOpts = false && randomizeOptions
+          ? shuffleWithSeed(baseOpts, `${seedBase}_q_${q.id || qIdx}`).map((opt, idx) => ({
+              ...opt,
+              displayLabel: OPTION_LABELS[idx] || opt.label
+            }))
+          : baseOpts;
+        return {
+          ...q,
+          text: stripInlineAnswerText(q.text),
+          options: finalOpts
+        };
+      });
+      const finalQuestions = randomizeQuestions
+        ? shuffleWithSeed(mappedQuestions, `${seedBase}_questions`)
+        : mappedQuestions;
+
+      activeExam = {
+        ...ex,
+        questions: finalQuestions,
+        startedAt: Number(savedDraft?.startedAt) || Date.now()
+      };
+
+      if (savedDraft) {
+        const maxIdx = Math.max(0, activeExam.questions.length - 1);
+        currentIdx = Math.min(maxIdx, Number(savedDraft.currentIdx) || 0);
+        studentAnswers = savedDraft.studentAnswers && typeof savedDraft.studentAnswers === "object" ? savedDraft.studentAnswers : {};
+        flaggedQuestions = savedDraft.flaggedQuestions && typeof savedDraft.flaggedQuestions === "object" ? savedDraft.flaggedQuestions : {};
+        secondsLeft = Number(savedDraft.secondsLeft);
+        appliedExtraMinutes = Number(savedDraft.extraMinutesApplied) || 0;
+        tabSwitches = Number(savedDraft.tabSwitches) || 0;
+        saveStatus = `Resumed at ${formatTime(secondsLeft)}`;
+      } else {
+        currentIdx = 0;
+        studentAnswers = {};
+        flaggedQuestions = {};
+        appliedExtraMinutes = 0;
+        const initialExtra = Math.max(0, Number(extraTimeOverrides[extraTimeKey(user.id, ex.id)]?.minutes) || 0);
+        secondsLeft = (ex.durationMinutes + initialExtra) * 60;
+        appliedExtraMinutes = initialExtra;
+        tabSwitches = 0;
+        saveStatus = "";
+      }
+
+      const currentExtraTotal = Math.max(0, Number(extraTimeOverrides[extraTimeKey(user.id, ex.id)]?.minutes) || 0);
+      if (currentExtraTotal > appliedExtraMinutes) {
+        secondsLeft += (currentExtraTotal - appliedExtraMinutes) * 60;
+        appliedExtraMinutes = currentExtraTotal;
+      }
+      screenshotWarnings = 0;
+      showTimer = true;
+      unansweredWarning = "";
+      submittedResult = null;
+      saveExamDraftState();
+
+      clearInterval(examTimerId);
+      examTimerId = setInterval(() => {
+        secondsLeft -= 1;
+        saveExamDraftState();
+        if (secondsLeft <= 0) {
+          clearExamDraftState();
+          submitStudentExam(true);
+        } else {
+          const timerEl = document.getElementById("studentTimerBox");
+          if (timerEl) {
+            timerEl.textContent = formatTime(secondsLeft);
+            timerEl.className = `timer-box ${secondsLeft < 60 ? "timer-danger" : ""}`;
+          }
+        }
+      }, 1000);
+
+      render();
+    }
+
+    async function submitStudentExam(auto = false, customStatus = "") {
+      if (!activeExam || submittedResult) return;
+      clearInterval(examTimerId);
+      clearExamDraftState();
+      exitExamFullscreen();
+
+      const answersByLabel = {};
+      let localScore = 0;
+      let localMax = 0;
+
+      activeExam.questions.forEach((q) => {
+        localMax += q.points;
+        const chosenOptId = studentAnswers[q.id];
+        const chosenOpt = q.options.find((o) => o.id === chosenOptId);
+        if (chosenOpt) {
+          answersByLabel[q.id] = chosenOpt.label;
+        }
+        const correctOpt = q.options.find((o) => o.isCorrect);
+        if (correctOpt && chosenOptId === correctOpt.id) localScore += q.points;
+      });
+
+      const flaggedCount = Object.values(flaggedQuestions).filter(Boolean).length;
+      const finalStatus = customStatus || (auto ? "Auto-Submitted (Time Expired)" : "Submitted");
+      const attemptKey = `${user.id.toUpperCase()}::${activeExam.id}`;
+
+      let resObj = {
+        examId: activeExam.id,
+        studentId: user.id,
+        studentName: user.fullName,
+        studentTrack: user.track || "All",
+        examTitle: activeExam.title,
+        score: localScore,
+        maxScore: localMax,
+        flaggedCount,
+        tabSwitches,
+        status: finalStatus,
+        startedAt: Number(activeExam.startedAt) || Date.now(),
+        submittedAt: Date.now(),
+        durationSeconds: Math.max(0, Math.floor((Date.now() - (Number(activeExam.startedAt) || Date.now())) / 1000))
+      };
+
+      try {
+        const apiRes = await apiFetch(`/exams/${activeExam.id}/submit`, {
+          method: "POST",
+          body: JSON.stringify({
+            student_user_id: user.id,
+            student_name: user.fullName,
+            student_track: user.track || "All",
+            quiz_password: activeExam.quizPassword || "",
+            answers: answersByLabel,
+            flagged_count: flaggedCount,
+            tab_switches: tabSwitches,
+            auto_submitted: auto,
+            custom_status: customStatus || null,
+            started_at: Number(activeExam.startedAt) || Date.now()
+          })
+        });
+        backendOnline = true;
+        resObj = { ...resObj, ...apiRes };
+      } catch (submitErr) {
+        if (backendOnline) {
+          alert("The central server did not confirm your submission. Your answers are still on this page. Please check the internet connection and submit again. Details: " + (submitErr?.message || "Server error"));
+          render();
+          return;
+        }
+      }
+
+      submittedResult = resObj;
+      results = [resObj, ...results];
+      if (!completedAttempts.includes(attemptKey)) completedAttempts = [...completedAttempts, attemptKey];
+      persistLocal();
+      saveResultToCloud(resObj, attemptKey);
+      render();
+    }
+
+    function renderStudentPortal(root) {
+      if (submittedResult) {
+        root.innerHTML = `
+          <div class="card" style="text-align:center;padding:36px;">
+            <h2>Exam Submitted Successfully!</h2>
+            <p style="font-size:18px;">Your Score: <strong>${submittedResult.score} / ${submittedResult.maxScore}</strong></p>
+            <p style="color:#64748b;">Status: ${escapeHtml(submittedResult.status)}</p>
+            <button type="button" class="btn" onclick="backToStudentExamList()">Back to Exam List</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (!activeExam) {
+        const studentTrack = user.track || "All";
+        const passwordChanged = hasStudentChangedPassword(user.id);
+        const visibleExams = exams.filter(
+          (ex) => !ex.track || ex.track === "All" || studentTrack === "All" || ex.track === studentTrack
+        );
+        const unlockExam = quizUnlockExamId ? exams.find((e) => e.id === Number(quizUnlockExamId)) : null;
+        const availableCount = visibleExams.filter((ex) => !hasAlreadyTakenExam(ex.id) && Array.isArray(ex.questions) && ex.questions.length > 0 && getExamScheduleState(ex).state === "open").length;
+        const completedCount = visibleExams.filter((ex) => hasAlreadyTakenExam(ex.id)).length;
+        const emptyCount = visibleExams.filter((ex) => !Array.isArray(ex.questions) || ex.questions.length === 0).length;
+
+        root.innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:.08em;color:#64748b;">NEGELE BOARDING SCHOOL • EXAMINATION PORTAL</div>
+                <h2 style="margin:5px 0 0;">Examination Catalogue</h2>
+                <p style="margin:5px 0 0;color:#64748b;font-size:14px;">Welcome, ${escapeHtml(user.fullName)}. Select an examination from the list below.</p>
+              </div>
+              <span class="badge badge-ok">${escapeHtml(studentTrack)} Stream</span>
+            </div>
+            ${examStartNotice ? `<div class="alert-err" style="margin-top:12px;margin-bottom:0;">${escapeHtml(examStartNotice)}</div>` : ""}
+            ${
+              !passwordChanged
+                ? `<div class="alert-err" style="margin-top:12px;margin-bottom:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <span>Action Required: Change your default password before starting any exam.</span>
+                    <button type="button" class="btn btn-sm" onclick="focusChangePasswordSection()">Change Password Now</button>
+                  </div>`
+                : ""
+            }
+            ${
+              generalInstructions
+                ? `<div style="margin-top:14px;padding:14px;border-radius:8px;background:#f8fafc;border-left:4px solid #2563eb;">
+                    <strong style="display:block;margin-bottom:6px;color:#1e3a8a;">General Exam Instructions:</strong>
+                    <div style="color:#334155;font-size:14px;line-height:1.6;white-space:pre-line;">${escapeHtml(generalInstructions)}</div>
+                  </div>`
+                : ""
+            }
+            <div class="student-exam-summary">
+              <div class="student-exam-stat"><strong>${visibleExams.length}</strong><span>Exams Listed</span></div>
+              <div class="student-exam-stat"><strong>${availableCount}</strong><span>Ready to Open</span></div>
+              <div class="student-exam-stat"><strong>${completedCount}</strong><span>Completed</span></div>
+              <div class="student-exam-stat"><strong>${emptyCount}</strong><span>Not Published Yet</span></div>
+            </div>
+            <div class="student-exam-toolbar">
+              <div>
+                <label for="studentExamSearch">Search examination</label>
+                <input id="studentExamSearch" type="search" placeholder="Search by exam title or subject..." oninput="filterStudentExamRows()" />
+              </div>
+              <div>
+                <label for="studentExamSubjectFilter">Filter by subject</label>
+                <select id="studentExamSubjectFilter" onchange="filterStudentExamRows()">
+                  <option value="">All Subjects</option>
+                  ${Array.from(new Set(visibleExams.map(ex => String(ex.subject || "Other")))).sort().map(subject => `<option value="${escapeHtml(subject.toLowerCase())}">${escapeHtml(subject)}</option>`).join("")}
+                </select>
+              </div>
+              <div style="flex:0 0 auto;min-width:0;">
+                <button type="button" class="btn btn-outline" onclick="render()">Refresh List</button>
+              </div>
+            </div>
+            <div class="student-exam-table-wrap">
+              <table class="student-exam-table">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Examination</th>
+                    <th>Subject</th>
+                    <th>Stream</th>
+                    <th>Questions</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="studentExamRows">
+                  ${visibleExams.map((ex, index) => {
+                    const taken = hasAlreadyTakenExam(ex.id);
+                    const questionCount = Array.isArray(ex.questions) ? ex.questions.length : 0;
+                    const pausedDraft = !taken ? loadExamDraftState(user?.id, ex.id) : null;
+                    const schedule = getExamScheduleState(ex);
+                    const status = taken
+                      ? '<span class="badge badge-warn">Completed</span>'
+                      : questionCount === 0
+                        ? '<span class="badge badge-flag">Not Published</span>'
+                        : schedule.state === "upcoming"
+                          ? '<span class="badge badge-flag">Not Started</span>'
+                          : schedule.state === "closed"
+                            ? '<span class="badge badge-warn">Closed</span>'
+                            : pausedDraft
+                              ? `<span class="badge badge-ok">In Progress</span>`
+                              : '<span class="badge badge-ok">Available</span>';
+                    const action = taken
+                      ? '<span class="badge badge-warn">Already Taken</span>'
+                      : questionCount === 0
+                        ? '<span style="color:#64748b;font-size:12px;">Awaiting questions</span>'
+                        : schedule.state !== "open"
+                          ? `<span style="color:#64748b;font-size:12px;">${escapeHtml(schedule.message)}</span>`
+                          : !passwordChanged
+                            ? '<button type="button" class="btn btn-outline btn-sm" onclick="focusChangePasswordSection()">Change Password</button>'
+                            : `<button type="button" class="btn btn-sm student-exam-open" onclick="requestStartStudentExam(${Number(ex.id)})">${pausedDraft ? "Resume Exam" : "Open Exam"}</button>`;
+                    return `
+                      <tr class="student-exam-row" data-search="${escapeHtml(`${ex.title || ""} ${ex.subject || ""} ${ex.track || "All"}`.toLowerCase())}" data-subject="${escapeHtml(String(ex.subject || "Other").toLowerCase())}">
+                        <td>${index + 1}</td>
+                        <td><div class="student-exam-title">${escapeHtml(ex.title || "Untitled Examination")}</div><div class="student-exam-meta">Exam ID: ${escapeHtml(ex.id)}${ex.scheduledStartAt ? ` • Opens: ${escapeHtml(new Date(ex.scheduledStartAt).toLocaleString())}` : ""}${ex.scheduledEndAt ? ` • Closes: ${escapeHtml(new Date(ex.scheduledEndAt).toLocaleString())}` : ""}</div></td>
+                        <td>${escapeHtml(ex.subject || "—")}</td>
+                        <td>${escapeHtml(ex.track || "All")}</td>
+                        <td>${questionCount}</td>
+                        <td>${Number(ex.durationMinutes) || 0} min</td>
+                        <td>${status}</td>
+                        <td>${action}</td>
+                      </tr>`;
+                  }).join("")}
+                  ${visibleExams.length === 0 ? '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">No examinations have been published for your stream yet.</td></tr>' : ""}
+                </tbody>
+              </table>
+            </div>
+            <p id="studentExamNoMatch" class="hidden" style="text-align:center;color:#64748b;padding:16px;">No examinations match your search.</p>
+          </div>
+
+          ${
+            unlockExam
+              ? `<div class="card" style="border:2px solid #2563eb;">
+                  <h3 style="margin-top:0;">Enter Quiz Password</h3>
+                  <p style="color:#475569;font-size:14px;margin-top:0;">Exam: <strong>${escapeHtml(unlockExam.title)}</strong></p>
+                  ${quizUnlockError ? `<div class="alert-err">${escapeHtml(quizUnlockError)}</div>` : ""}
+                  <form onsubmit="onVerifyQuizPassword(event, ${unlockExam.id})">
+                    <label>Quiz Password</label>
+                    <input id="quizUnlockPassInput" type="password" required autofocus />
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="submit" class="btn">Unlock & Start Exam</button>
+                      <button type="button" class="btn btn-outline" onclick="cancelQuizPasswordPrompt()">Cancel</button>
+                    </div>
+                  </form>
+                </div>`
+              : ""
+          }
+
+          <div id="changePasswordCard" class="card" style="${!passwordChanged ? "border:2px solid #f59e0b;" : ""}">
+            <h3 style="margin-top:0;">Change Password (${escapeHtml(user.id)})</h3>
+            ${passwordChangeError ? `<div class="alert-err">${escapeHtml(passwordChangeError)}</div>` : ""}
+            ${passwordChangeMsg ? `<div class="alert-ok">${escapeHtml(passwordChangeMsg)}</div>` : ""}
+            <form onsubmit="onChangeStudentPassword(event)">
+              <div class="grid-3">
+                <div><label>Current Password</label><input id="currentPassInput" type="password" required /></div>
+                <div><label>New Password</label><input id="newPassInput" type="password" required /></div>
+                <div><label>Confirm New Password</label><input id="confirmPassInput" type="password" required /></div>
+              </div>
+              <button type="submit" class="btn">Update Password</button>
+            </form>
+          </div>
+        `;
+        return;
+      }
+
+      const currentQ = activeExam.questions[currentIdx];
+      const isCurrentFlagged = !!flaggedQuestions[currentQ.id];
+      const hasSelectedOption = studentAnswers[currentQ.id] !== undefined && studentAnswers[currentQ.id] !== null;
+
+      root.innerHTML = `
+        <div class="card exam-locked" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong>${escapeHtml(activeExam.title)}</strong>
+            <div style="font-size:13px;color:#64748b;margin-top:4px;">${escapeHtml(saveStatus || "Exam active")} • Tab Warnings: ${tabSwitches}/${MAX_TAB_SWITCHES_BEFORE_AUTO_SUBMIT}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div id="studentTimerBox" class="timer-box ${secondsLeft < 60 ? "timer-danger" : ""}" style="display:${showTimer ? "block" : "none"};">${formatTime(secondsLeft)}</div>
+            <button type="button" id="toggleStudentTimerBtn" class="btn btn-outline btn-sm" onclick="toggleStudentTimer()" aria-controls="studentTimerBox" aria-pressed="${showTimer}">
+              ${showTimer ? "Hide Time" : "Show Time"}
+            </button>
+          </div>
+        </div>
+
+        <div class="card exam-locked">
+          <div class="q-grid">
+            ${activeExam.questions
+              .map((q, idx) => {
+                const isAnswered = !!studentAnswers[q.id];
+                const isFlagged = !!flaggedQuestions[q.id];
+                return `<button type="button" class="q-num ${isAnswered ? "answered" : ""} ${isFlagged ? "flagged" : ""} ${idx === currentIdx ? "active" : ""}" onclick="goToStudentQuestion(${idx})">${idx + 1}</button>`;
+              })
+              .join("")}
+          </div>
+
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0;" />
+
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+            <p style="font-size:17px;margin:0;"><strong>Question ${currentIdx + 1}:</strong> ${escapeHtml(stripInlineAnswerText(currentQ.text))} <small>(${currentQ.points} pts)</small></p>
+            <button type="button" class="btn btn-sm btn-flag ${isCurrentFlagged ? "flagged" : ""}" onclick="toggleStudentFlag(${currentQ.id})">${isCurrentFlagged ? "Flagged" : "Flag"}</button>
+          </div>
+          ${
+            currentQ.imageUrl
+              ? `<div style="margin-top:12px;">
+                  <img src="${escapeHtml(currentQ.imageUrl)}" alt="Question ${currentIdx + 1} diagram" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid #cbd5e1;display:block;" />
+                </div>`
+              : ""
+          }
+
+          <div class="options-column">
+            ${currentQ.options
+              .map((opt) => {
+                const isSelected = studentAnswers[currentQ.id] === opt.id;
+                return `
+                  <label class="option-label ${isSelected ? "option-selected" : ""}">
+                    <input type="radio" name="q-${currentQ.id}" ${isSelected ? "checked" : ""} onchange="selectStudentOption(${currentQ.id}, ${opt.id})" />
+                    <span><strong>${escapeHtml(opt.displayLabel || opt.label)}.</strong> ${escapeHtml(stripInlineAnswerText(opt.text))}</span>
+                  </label>
+                `;
+              })
+              .join("")}
+          </div>
+
+          ${hasSelectedOption ? `<div style="margin-top:10px;"><button type="button" class="btn btn-outline btn-sm" onclick="clearStudentChoice(${currentQ.id})">Clear My Choice</button></div>` : ""}
+          ${unansweredWarning ? `<div class="alert-err" style="margin-top:14px;">${escapeHtml(unansweredWarning)}</div>` : ""}
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+            <button type="button" class="btn btn-outline" ${currentIdx === 0 ? "disabled" : ""} onclick="prevStudentQuestion()">Previous</button>
+            ${
+              currentIdx < activeExam.questions.length - 1
+                ? `<button type="button" class="btn" onclick="nextStudentQuestion()">Next</button>`
+                : `<button type="button" class="btn btn-success" onclick="finishStudentExam()">Finish & Submit Exam</button>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function filterStudentExamRows() {
+      const query = String(document.getElementById("studentExamSearch")?.value || "").trim().toLowerCase();
+      const subject = String(document.getElementById("studentExamSubjectFilter")?.value || "").toLowerCase();
+      const rows = Array.from(document.querySelectorAll(".student-exam-row"));
+      let shown = 0;
+      rows.forEach((row) => {
+        const matchesText = !query || (row.dataset.search || "").includes(query);
+        const matchesSubject = !subject || row.dataset.subject === subject;
+        const visible = matchesText && matchesSubject;
+        row.style.display = visible ? "" : "none";
+        if (visible) shown += 1;
+      });
+      const empty = document.getElementById("studentExamNoMatch");
+      if (empty) empty.classList.toggle("hidden", shown > 0 || rows.length === 0);
+    }
+
+    function backToStudentExamList() { activeExam = null; submittedResult = null; render(); }
+    function goToStudentQuestion(idx) { unansweredWarning = ""; currentIdx = idx; saveExamDraftState(); render(); }
+    function toggleStudentFlag(qId) { flaggedQuestions = { ...flaggedQuestions, [qId]: !flaggedQuestions[qId] }; saveExamDraftState(); render(); }
+    function selectStudentOption(qId, optId) {
+      studentAnswers = { ...studentAnswers, [qId]: optId };
+      unansweredWarning = "";
+      saveStatus = "Auto-saved";
+      saveExamDraftState();
+      render();
+    }
+    function clearStudentChoice(qId) {
+      const nextAnswers = { ...studentAnswers };
+      delete nextAnswers[qId];
+      studentAnswers = nextAnswers;
+      saveExamDraftState();
+      render();
+    }
+    function prevStudentQuestion() { if (currentIdx > 0) { unansweredWarning = ""; currentIdx -= 1; saveExamDraftState(); render(); } }
+    function nextStudentQuestion() {
+      const q = activeExam?.questions[currentIdx];
+      if (!q) return;
+      if (!studentAnswers[q.id]) {
+        unansweredWarning = `Please answer Question ${currentIdx + 1} before moving to the next question.`;
+        render();
+        return;
+      }
+      unansweredWarning = "";
+      currentIdx += 1;
+      saveExamDraftState();
+      render();
+    }
+    function finishStudentExam() {
+      if (!activeExam) return;
+      const firstUnansweredIdx = activeExam.questions.findIndex((q) => !studentAnswers[q.id]);
+      if (firstUnansweredIdx !== -1) {
+        currentIdx = firstUnansweredIdx;
+        unansweredWarning = `Please answer all questions before submitting. Question ${firstUnansweredIdx + 1} is unanswered.`;
+        saveExamDraftState();
+        render();
+        return;
+      }
+      unansweredWarning = "";
+      submitStudentExam(false);
+    }
+
+    unrandomizeAllOptionsNow();
+    attachAntiCheatListeners();
+    initFirebase();
+    render();
+    attachRealtimeListeners();
+    checkBackendAndHydrate();
+  </script>
+<script>
+// === SINGLE USER SESSION LOCK (NEGELE IFA BORU EXAM SYSTEM) ===
+(function() {
+  // 1. Get Firestore database instance (if Firebase is already initialized)
+  if (typeof firebase === "undefined" || !firebase.apps.length) {
+    console.warn("Firebase is not initialized. Please ensure Firebase Config is properly set up for single-session lock.");
+    return;
+  }
+  const db = firebase.firestore();
+
+  // 2. Generate a unique Session ID for this browser tab
+  const MY_SESSION_ID = sessionStorage.getItem("nib_exam_session") || 
+    ("sess_" + Date.now() + "_" + Math.random().toString(36).substring(2, 9));
+  sessionStorage.setItem("nib_exam_session", MY_SESSION_ID);
+
+  let heartbeatTimer = null;
+  let unsubscribeSession = null;
+  let lockedUserId = null;
+
+  // 3. Check and lock user session upon login
+  async function lockUserSession(userId) {
+    const cleanId = String(userId).trim();
+    if (!cleanId) return;
+
+    const docRef = db.collection("exam_active_sessions").doc(cleanId);
+    const snap = await docRef.get();
+
+    if (snap.exists) {
+      const data = snap.data();
+      const lastSeen = data.lastActive ? data.lastActive.toMillis() : 0;
+      const isExpired = (Date.now() - lastSeen) > 2 * 60 * 1000; // Expires after 2 minutes of inactivity
+
+      if (data.sessionId !== MY_SESSION_ID && !isExpired) {
+        throw new Error(`Access Denied! UserID (${cleanId}) is currently active on another device or browser. Multiple simultaneous logins are not allowed.`);
+      }
+    }
+
+    // Register new active session
+    await docRef.set({
+      sessionId: MY_SESSION_ID,
+      lastActive: firebase.firestore.FieldValue.serverTimestamp(),
+      school: "Negele Ifa Boru"
+    });
+
+    lockedUserId = cleanId;
+
+    // Update heartbeat every 25 seconds to keep session alive
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      docRef.update({
+        lastActive: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+    }, 25000);
+
+    // Real-time listener: automatically log out if another session takes over
+    if (unsubscribeSession) unsubscribeSession();
+    unsubscribeSession = docRef.onSnapshot((doc) => {
+      if (doc.exists && doc.data().sessionId !== MY_SESSION_ID) {
+        clearInterval(heartbeatTimer);
+        alert("Warning: This UserID was logged in from another location. Your current exam session has been terminated.");
+        if (typeof window.handleLogout === "function") {
+          window.handleLogout();
+        } else {
+          location.reload();
+        }
+      }
+    });
+  }
+
+  // 4. Release session lock on Sign Out / Submit
+  async function unlockUserSession() {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (unsubscribeSession) unsubscribeSession();
+    if (!lockedUserId) return;
+
+    try {
+      const docRef = db.collection("exam_active_sessions").doc(lockedUserId);
+      const snap = await docRef.get();
+      if (snap.exists && snap.data().sessionId === MY_SESSION_ID) {
+        await docRef.delete();
+      }
+    } catch (e) {
+      console.error("Session unlock error:", e);
+    }
+    lockedUserId = null;
+  }
+
+  // 5. Hook into existing handleLogout without modifying original code
+  window.addEventListener("DOMContentLoaded", () => {
+    if (typeof window.handleLogout === "function") {
+      const originalLogout = window.handleLogout;
+      window.handleLogout = async function(...args) {
+        await unlockUserSession();
+        return originalLogout.apply(this, args);
+      };
+    }
+  });
+
+  // Expose functions globally for use in your login handler
+  window.checkSingleSessionLock = lockUserSession;
+  window.releaseSingleSessionLock = unlockUserSession;
+})();
+</script>
+</body>
+</html>
